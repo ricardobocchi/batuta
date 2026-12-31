@@ -144,7 +144,9 @@ export async function converse(
     options: {
       ...options,
       cwd: cmd.cwd,
-      env: sandbox ? credentials(cmd.profile, process.env, true) : profileEnv(cmd.profile, process.env),
+      env: sandbox
+        ? { ...ctx.env, ...credentials(cmd.profile, process.env, true) }
+        : { ...profileEnv(cmd.profile, process.env, ctx.env) },
       abortController,
       ...(resumable(cmd.resume, sandbox?.home) ? { resume: cmd.resume } : {}),
       ...(sandbox

@@ -12,7 +12,7 @@ import (
 
 // change avisa o front sobre o que mudou; ele busca os dados de novo pela API.
 type change struct {
-	Topic  string `json:"topic"` // items | messages | requests | projects | runners | assistant
+	Topic  string `json:"topic"` // items | messages | requests | projects | runners | assistant | variables
 	ItemID int64  `json:"itemId,omitempty"`
 	Alert  *alert `json:"alert,omitempty"`
 }

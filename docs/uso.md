@@ -10,6 +10,7 @@ Antes de começar, siga a [instalação](instalacao.md) até o runner aparecer c
 - [Fluxo de agentes](#fluxo-de-agentes)
 - [Revisar e enviar](#revisar-e-enviar)
 - [Isolamento em Docker](#isolamento-em-docker)
+- [Variáveis para os agentes](#variáveis-para-os-agentes)
 - [Pendências e avisos](#pendências-e-avisos)
 - [Histórico e decisões](#histórico-e-decisões)
 - [Usuários e runners](#usuários-e-runners)
@@ -192,6 +193,30 @@ O que muda no dia a dia:
 O isolamento reduz muito o estrago de um erro, mas não é absoluto. O agente tem internet e recebe a credencial da IA que
 está usando, então um conteúdo malicioso ainda poderia tentar enviar o código ou essa credencial para fora. E o código que
 ele escreve roda na sua máquina quando você o executa: revise antes.
+
+## Variáveis para os agentes
+
+Em **Variáveis**, cadastre o que os agentes precisam para trabalhar: tokens de API, URLs de homologação, usuários de
+teste. Cada uma vale para todos os projetos ou só para um. Se o nome se repetir, vale a do projeto.
+
+O agente recebe cada valor como variável de ambiente e lê o nome e a descrição. Escreva em **Para que serve** quando usar
+e o que não fazer, como "API de homologação, só leitura". O comando de preparação do projeto também recebe as variáveis.
+Uma mudança vale a partir da próxima execução, e não para um agente que já está trabalhando.
+
+Marque **É um segredo** para tokens, senhas e chaves:
+
+- O valor é cifrado no banco e não volta para a tela. Para trocar, grave outro.
+- Nas conversas e pendências, ele aparece como `[NOME]`.
+- O envio do PR é recusado se o valor estiver escrito nas alterações ou nos commits da tarefa.
+
+**O agente consegue ler os segredos que recebe.** As proteções acima evitam vazamentos por descuido, mas não impedem um
+agente enganado por um conteúdo malicioso de enviar um valor para fora. Por isso:
+
+- cadastre tokens com o mínimo de permissão, de homologação sempre que der, e nunca os de produção;
+- prefira limitar cada segredo ao projeto que precisa dele.
+
+As credenciais das IAs, do Forgejo e do GitHub não entram aqui: elas ficam nos arquivos `.env`, longe das tarefas. O
+assistente só vê os nomes das variáveis.
 
 ## Pendências e avisos
 

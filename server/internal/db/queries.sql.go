@@ -508,6 +508,34 @@ func (q *Queries) CreateUserSession(ctx context.Context, arg CreateUserSessionPa
 	return err
 }
 
+const createVariable = `-- name: CreateVariable :execlastid
+INSERT INTO variables (project_id, name, value, secret, description, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type CreateVariableParams struct {
+	ProjectID   int64  `json:"projectId"`
+	Name        string `json:"name"`
+	Value       []byte `json:"value"`
+	Secret      bool   `json:"secret"`
+	Description string `json:"description"`
+	UpdatedBy   string `json:"updatedBy"`
+}
+
+func (q *Queries) CreateVariable(ctx context.Context, arg CreateVariableParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createVariable,
+		arg.ProjectID,
+		arg.Name,
+		arg.Value,
+		arg.Secret,
+		arg.Description,
+		arg.UpdatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM user_sessions WHERE expires_at < NOW(3)
 `
@@ -532,6 +560,15 @@ DELETE FROM user_sessions WHERE user_id = ?
 
 func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteUserSessions, userID)
+	return err
+}
+
+const deleteVariable = `-- name: DeleteVariable :exec
+DELETE FROM variables WHERE id = ?
+`
+
+func (q *Queries) DeleteVariable(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteVariable, id)
 	return err
 }
 
@@ -838,6 +875,26 @@ func (q *Queries) GetUserByName(ctx context.Context, username string) (User, err
 		&i.Role,
 		&i.Disabled,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getVariable = `-- name: GetVariable :one
+SELECT id, project_id, name, value, secret, description, updated_by, updated_at FROM variables WHERE id = ?
+`
+
+func (q *Queries) GetVariable(ctx context.Context, id int64) (Variable, error) {
+	row := q.db.QueryRowContext(ctx, getVariable, id)
+	var i Variable
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Value,
+		&i.Secret,
+		&i.Description,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1375,6 +1432,42 @@ func (q *Queries) ListOpenRequests(ctx context.Context) ([]ListOpenRequestsRow, 
 	return items, nil
 }
 
+const listProjectVariables = `-- name: ListProjectVariables :many
+SELECT id, project_id, name, value, secret, description, updated_by, updated_at FROM variables WHERE project_id IN (0, ?) ORDER BY project_id, name
+`
+
+func (q *Queries) ListProjectVariables(ctx context.Context, projectID int64) ([]Variable, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectVariables, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Variable{}
+	for rows.Next() {
+		var i Variable
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Value,
+			&i.Secret,
+			&i.Description,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjects = `-- name: ListProjects :many
 SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve FROM projects ORDER BY archived, name
 `
@@ -1537,6 +1630,42 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Role,
 			&i.Disabled,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVariables = `-- name: ListVariables :many
+SELECT id, project_id, name, value, secret, description, updated_by, updated_at FROM variables ORDER BY name, project_id
+`
+
+func (q *Queries) ListVariables(ctx context.Context) ([]Variable, error) {
+	rows, err := q.db.QueryContext(ctx, listVariables)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Variable{}
+	for rows.Next() {
+		var i Variable
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Value,
+			&i.Secret,
+			&i.Description,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1991,6 +2120,33 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) er
 		arg.Sandbox,
 		arg.SandboxImage,
 		arg.SandboxAutoApprove,
+		arg.ID,
+	)
+	return err
+}
+
+const updateVariable = `-- name: UpdateVariable :exec
+UPDATE variables SET project_id = ?, name = ?, value = ?, secret = ?, description = ?, updated_by = ? WHERE id = ?
+`
+
+type UpdateVariableParams struct {
+	ProjectID   int64  `json:"projectId"`
+	Name        string `json:"name"`
+	Value       []byte `json:"value"`
+	Secret      bool   `json:"secret"`
+	Description string `json:"description"`
+	UpdatedBy   string `json:"updatedBy"`
+	ID          int64  `json:"id"`
+}
+
+func (q *Queries) UpdateVariable(ctx context.Context, arg UpdateVariableParams) error {
+	_, err := q.db.ExecContext(ctx, updateVariable,
+		arg.ProjectID,
+		arg.Name,
+		arg.Value,
+		arg.Secret,
+		arg.Description,
+		arg.UpdatedBy,
 		arg.ID,
 	)
 	return err

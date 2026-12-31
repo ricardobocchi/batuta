@@ -16,6 +16,7 @@ const cmd = (role: Role, testCommand = "make test"): RunCommand => ({
   testCommand,
   acceptEdits: false,
   sandbox: null,
+  vars: [],
   item: { id: 1, title: "T", description: "", type: "task" },
   project: "P",
 });

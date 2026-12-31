@@ -11,6 +11,7 @@ import HistoryView from "./views/HistoryView.vue";
 import InboxView from "./views/InboxView.vue";
 import ProjectsView from "./views/ProjectsView.vue";
 import SettingsView from "./views/SettingsView.vue";
+import VariablesView from "./views/VariablesView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -22,6 +23,7 @@ const router = createRouter({
     { path: "/projetos", component: ProjectsView },
     // Separada: a documentação só é baixada por quem a abre.
     { path: "/ajuda/:doc?", component: () => import("./views/HelpView.vue") },
+    { path: "/variaveis", component: VariablesView },
     { path: "/ajustes", component: SettingsView },
     { path: "/:rest(.*)", redirect: "/" },
   ],

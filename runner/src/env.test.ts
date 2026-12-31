@@ -25,6 +25,14 @@ describe("profileEnv", () => {
     });
   });
 
+  it("leva as variáveis do painel, que não trocam a credencial", () => {
+    const vars = { API_URL: "https://x", PATH: "/outro", ANTHROPIC_API_KEY: "outra" };
+    expect(profileEnv("claude-api", base, vars)).toMatchObject({
+      API_URL: "https://x",
+      ANTHROPIC_API_KEY: "do-runner",
+    });
+  });
+
   it("recusa o perfil de API sem chave", () => {
     expect(() => profileEnv("claude-api", {})).toThrow(/IAPM_ANTHROPIC_API_KEY/);
   });

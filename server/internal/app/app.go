@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"crypto/cipher"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -34,10 +35,15 @@ type App struct {
 	hub          *hub
 	forges       Forges
 	sync         *syncer
-	delivering   sync.Map // tarefas com envio em andamento
+	vault        cipher.AEAD // cifra as variáveis dos agentes
+	delivering   sync.Map    // tarefas com envio em andamento
 }
 
-func New(ctx context.Context, dsn string, secureCookie bool, forges Forges) (*App, error) {
+func New(ctx context.Context, dsn string, secureCookie bool, forges Forges, key []byte) (*App, error) {
+	vault, err := newVault(key)
+	if err != nil {
+		return nil, err
+	}
 	conn, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err
@@ -64,7 +70,7 @@ func New(ctx context.Context, dsn string, secureCookie bool, forges Forges) (*Ap
 	if err := q.FailInterruptedActions(ctx); err != nil {
 		return nil, err
 	}
-	return &App{sql: conn, q: q, secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, sync: &syncer{status: map[int64]syncStatus{}}}, nil
+	return &App{sql: conn, q: q, secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, vault: vault, sync: &syncer{status: map[int64]syncStatus{}}}, nil
 }
 
 func (a *App) Close() { a.sql.Close() }
@@ -166,6 +172,11 @@ func (a *App) Fiber() *fiber.App {
 	u.Post("/projects", a.saveProject)
 	u.Put("/projects/:id", a.saveProject)
 	u.Post("/projects/:id/sync", a.syncNow)
+
+	u.Get("/variables", a.listVariables)
+	u.Post("/variables", a.saveVariable)
+	u.Put("/variables/:id", a.saveVariable)
+	u.Delete("/variables/:id", a.deleteVariable)
 
 	u.Get("/items", a.listItems)
 	u.Post("/items", a.createItem)

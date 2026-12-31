@@ -15,7 +15,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true });
 });
 const run = (command: string, signal = new AbortController().signal, onStart = () => {}) =>
-  setUp({ dir, repo: "/repo", command, signal, onStart });
+  setUp({ dir, repo: "/repo", command, signal, vars: { CHAVE: "do-painel" }, onStart });
 const runs = () => readFileSync(join(dir, "log"), "utf8");
 
 it("roda uma vez por diretório e de novo se o comando mudar", async () => {
@@ -48,4 +48,9 @@ it("interrompe também os processos filhos", async () => {
   await expect(done).rejects.toThrow();
   await new Promise((r) => setTimeout(r, 1200));
   expect(existsSync(join(dir, "tarde"))).toBe(false);
+});
+
+it("o comando recebe as variáveis do painel", async () => {
+  await run('echo "$CHAVE" >> log');
+  expect(runs()).toBe("do-painel\n");
 });

@@ -1016,3 +1016,14 @@ type UserSession struct {
 	UserID    int64     `json:"userId"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
+
+type Variable struct {
+	ID          int64     `json:"id"`
+	ProjectID   int64     `json:"projectId"`
+	Name        string    `json:"name"`
+	Value       []byte    `json:"value"`
+	Secret      bool      `json:"secret"`
+	Description string    `json:"description"`
+	UpdatedBy   string    `json:"updatedBy"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}

@@ -377,5 +377,13 @@ func (a *App) overview(ctx context.Context, turn db.AssistantTurn) (any, error) 
 	for name := range a.forges {
 		forges = append(forges, name)
 	}
-	return fiber.Map{"projects": projects, "runners": runners, "forges": forges}, nil
+	stored, err := a.q.ListVariables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	variables := []fiber.Map{} // só os nomes: o assistente não precisa dos valores
+	for _, v := range stored {
+		variables = append(variables, fiber.Map{"name": v.Name, "projectId": v.ProjectID, "secret": v.Secret, "description": v.Description})
+	}
+	return fiber.Map{"projects": projects, "runners": runners, "forges": forges, "variables": variables}, nil
 }

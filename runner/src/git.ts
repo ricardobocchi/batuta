@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { createHash } from "node:crypto";
+import { findSecret } from "./redact.ts";
 
 const MAX_PATCH = 400_000;
 
@@ -24,7 +25,7 @@ export type GitCommand = {
   repoPath: string;
   branch: string;
   base: string;
-  args: { message?: string; tree?: string; url?: string } | null;
+  args: { message?: string; tree?: string; url?: string; secrets?: Record<string, string> } | null;
 };
 
 export function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 120_000): Promise<string> {
@@ -204,6 +205,13 @@ export class Worktrees {
     if ((await git(dir, ["rev-list", "--count", `origin/${base}..HEAD`])) === "0") {
       throw new Error("não há alterações para enviar");
     }
+    // Todos os commits, e não só o resultado final: um segredo apagado depois continua no histórico.
+    const sent = await git(dir, ["log", "-p", "--no-ext-diff", "--no-textconv", "--format=%B", `origin/${base}..HEAD`]);
+    const leaked = findSecret(sent, args.secrets ?? {});
+    if (leaked)
+      throw new Error(
+        `o segredo ${leaked} está escrito nas alterações, e nada foi enviado. Peça ao agente para usar a variável de ambiente e tirar o valor também dos commits.`,
+      );
     // Nunca força: se o branch remoto andou, o usuário precisa saber.
     await git(dir, [...safe, "push", "origin", `refs/heads/${branch}:refs/heads/${branch}`]);
     return null;

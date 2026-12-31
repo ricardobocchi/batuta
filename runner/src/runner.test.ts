@@ -69,7 +69,17 @@ describe("Runner", () => {
     runner.start();
   };
   const run = (cwd = dir) =>
-    JSON.stringify({ t: "run", runId: "r1", prompt: "oi", cwd, profile: "fake", resume: "", item: {}, project: "p" });
+    JSON.stringify({
+      t: "run",
+      runId: "r1",
+      prompt: "oi",
+      cwd,
+      profile: "fake",
+      resume: "",
+      item: {},
+      project: "p",
+      vars: [],
+    });
 
   beforeEach(async () => {
     sockets = [];

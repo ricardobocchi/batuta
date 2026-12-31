@@ -24,7 +24,10 @@ const isRoot = computed(() => me.value?.role === "root");
       <h2 class="font-semibold">Aparência</h2>
       <button class="btn" @click="toggleTheme">{{ theme === "dark" ? "Usar tema claro" : "Usar tema escuro" }}</button>
     </section>
-    <RouterLink to="/ajuda" class="btn md:hidden">Ajuda</RouterLink>
+    <div class="flex gap-2 md:hidden">
+      <RouterLink to="/variaveis" class="btn">Variáveis</RouterLink>
+      <RouterLink to="/ajuda" class="btn">Ajuda</RouterLink>
+    </div>
     <button class="btn md:hidden" @click="logout">Sair</button>
   </div>
 </template>

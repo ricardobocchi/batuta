@@ -36,6 +36,17 @@ export interface Project {
   archived: boolean;
   sync: { at: string; error: string } | null;
 }
+/** projectId 0 vale para todos os projetos. value nulo: segredo, que nunca volta do servidor. */
+export interface Variable {
+  id: number;
+  projectId: number;
+  name: string;
+  value: string | null;
+  secret: boolean;
+  description: string;
+  updatedBy: string;
+  updatedAt: string;
+}
 export interface Changes {
   branch: string;
   commits: { hash: string; subject: string }[];

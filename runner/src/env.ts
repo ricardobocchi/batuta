@@ -62,8 +62,14 @@ export function credentials(profile: string, base: NodeJS.ProcessEnv, sandboxed 
   return {}; // o login do Claude Code desta máquina
 }
 
-export const profileEnv = (profile: string, base: NodeJS.ProcessEnv): Record<string, string> => ({
+/** A credencial vem por último: uma variável do usuário não pode trocá-la. */
+export const profileEnv = (
+  profile: string,
+  base: NodeJS.ProcessEnv,
+  vars: Record<string, string> = {},
+): Record<string, string> => ({
   ...cleanEnv(base),
+  ...vars,
   ...credentials(profile, base),
 });
 

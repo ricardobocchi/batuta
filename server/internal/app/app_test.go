@@ -47,7 +47,7 @@ func newForgeEnv(t *testing.T, fc Forges) *env {
 	must(t, err)
 	_, err = admin.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4")
 	must(t, err)
-	a, err := New(context.Background(), strings.Replace(root, "/?", "/"+name+"?", 1), false, fc)
+	a, err := New(context.Background(), strings.Replace(root, "/?", "/"+name+"?", 1), false, fc, make([]byte, 32))
 	must(t, err)
 	_, err = a.Bootstrap(context.Background(), testPassword)
 	must(t, err)
@@ -129,6 +129,7 @@ func (r *fakeRunner) connect(runs, requests []string) {
 	conn, _, err := ws.DefaultDialer.Dial(strings.Replace(r.e.url, "http", "ws", 1)+"/api/runner/ws", http.Header{"Authorization": {"Bearer " + r.token}})
 	must(r.e.t, err)
 	r.conn = conn
+	r.e.t.Cleanup(func() { conn.Close() }) // também impede que o coletor de lixo feche a conexão no meio do teste
 	r.send(map[string]any{"t": "hello", "profiles": []string{"claude-account"}, "runs": runs, "requests": requests})
 	r.expect("welcome")
 }

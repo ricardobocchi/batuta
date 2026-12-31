@@ -194,3 +194,16 @@ UPDATE assistant_actions SET reported = TRUE WHERE id = ?;
 -- name: FailInterruptedActions :exec
 UPDATE assistant_actions SET state = 'failed', result = 'o servidor foi reiniciado durante a ação; confira se ela chegou a acontecer'
 WHERE state = 'running';
+
+-- name: ListVariables :many
+SELECT * FROM variables ORDER BY name, project_id;
+-- name: ListProjectVariables :many
+SELECT * FROM variables WHERE project_id IN (0, sqlc.arg(project_id)) ORDER BY project_id, name;
+-- name: GetVariable :one
+SELECT * FROM variables WHERE id = ?;
+-- name: CreateVariable :execlastid
+INSERT INTO variables (project_id, name, value, secret, description, updated_by) VALUES (?, ?, ?, ?, ?, ?);
+-- name: UpdateVariable :exec
+UPDATE variables SET project_id = ?, name = ?, value = ?, secret = ?, description = ?, updated_by = ? WHERE id = ?;
+-- name: DeleteVariable :exec
+DELETE FROM variables WHERE id = ?;

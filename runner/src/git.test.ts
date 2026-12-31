@@ -119,3 +119,18 @@ it("não executa hooks nem entra em repositórios criados por um agente isolado"
   await trees.execute(repo, cmd("push", { tree, message: "envio" }));
   expect(existsSync(proof)).toBe(false);
 });
+
+it("não envia um segredo escrito nas alterações, nem se ele já saiu do arquivo", async () => {
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  const secrets = { API_TOKEN: "s3gredo-longo" };
+  const push = async () => trees.execute(repo, cmd("push", { tree: (await diff()).tree, message: "envio", secrets }));
+  writeFileSync(join(dir, "config.js"), 'const t = "s3gredo-longo";\n');
+  await expect(push()).rejects.toThrow(/segredo API_TOKEN/);
+  writeFileSync(join(dir, "config.js"), "const t = process.env.API_TOKEN;\n");
+  await expect(push()).rejects.toThrow(/segredo API_TOKEN/);
+  expect(sh(repo, "ls-remote", "origin", "iapm/1-x")).toBe("");
+
+  sh(dir, "reset", "-q", "--soft", "origin/main");
+  await push();
+  expect(sh(repo, "ls-remote", "origin", "iapm/1-x")).not.toBe("");
+});

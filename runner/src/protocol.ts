@@ -19,6 +19,8 @@ export type RunCommand = {
   testCommand: string;
   /** O usuário liberou edições dentro do diretório da tarefa. */
   acceptEdits: boolean;
+  /** Definidas pelo usuário no painel; chegam ao agente como variáveis de ambiente. */
+  vars: Variable[];
   /** Presente: a tarefa roda em container. Imagem vazia usa a padrão. */
   sandbox: { image: string; autoApprove: boolean } | null;
   item: { id: number; title: string; description: string; type: string };
@@ -60,6 +62,8 @@ export type ToServer =
   | { t: "unread"; runId: string; body: string }
   | { t: "result"; runId: string; state: "done" | "failed" | "stopped"; error?: string; costUsd?: number };
 
+export type Variable = { name: string; value: string; secret: boolean; description: string };
+
 /** O que toda conversa com uma IA tem em comum. */
 export type Conversation = {
   cmd: { runId: string; prompt: string; cwd: string; profile: string; resume: string };
@@ -68,6 +72,8 @@ export type Conversation = {
   inbox: Inbox;
   /** Presente: o Claude Code roda dentro dele. */
   sandbox?: Sandbox;
+  /** Variáveis de ambiente além das credenciais da IA. */
+  env?: Record<string, string>;
   emit(msg: ToServer): void;
 };
 

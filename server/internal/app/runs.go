@@ -192,6 +192,7 @@ func (a *App) launch(ctx context.Context, l launch) (db.Run, error) {
 	var pr db.Project
 	var rc *runnerConn
 	var branch string
+	var vars []runVariable
 	err := a.tx(ctx, func(q *db.Queries) error {
 		var err error
 		if it, err = q.GetItem(ctx, l.itemID); err != nil {
@@ -209,6 +210,9 @@ func (a *App) launch(ctx context.Context, l launch) (db.Run, error) {
 			}
 		}
 		if err := a.checkFree(ctx, q, pr, it); err != nil {
+			return err
+		}
+		if vars, err = a.variablesFor(ctx, q, pr.ID); err != nil {
 			return err
 		}
 		if pr.BaseBranch != "" {
@@ -244,6 +248,7 @@ func (a *App) launch(ctx context.Context, l launch) (db.Run, error) {
 		"t": "run", "runId": run.ID, "role": run.Role, "prompt": l.prompt, "profile": run.Profile, "resume": resume,
 		"cwd": pr.RepoPath, "branch": branch, "base": pr.BaseBranch, "testCommand": pr.TestCommand, "setupCommand": pr.SetupCommand,
 		"sandbox":     sandbox,
+		"vars":        vars,
 		"acceptEdits": l.flow != nil && l.flow.AcceptEdits && run.Role == db.RunsRoleDevelop,
 		"item":        fiber.Map{"id": it.ID, "title": it.Title, "description": it.Description, "type": it.Type}, "project": pr.Name,
 	})

@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { Inbox } from "./inbox.ts";
 import { clone, type GitCommand, Worktrees } from "./git.ts";
 import { Sandbox } from "./sandbox.ts";
+import { redactor } from "./redact.ts";
 import { setUp } from "./setup.ts";
 import type {
   Adapter,
@@ -189,7 +190,8 @@ export class Runner {
 
   private run(cmd: RunCommand) {
     const { runId } = cmd;
-    return this.track(runId, async (signal, inbox) => {
+    const hide = redactor(cmd.vars);
+    const work = async (signal: AbortSignal, inbox: Inbox): Promise<RunResult> => {
       const adapter = this.cfg.adapters[cmd.profile];
       if (!adapter) throw new Error(`perfil desconhecido: ${cmd.profile}`);
       const repo = allowedDir(cmd.cwd, this.cfg.roots);
@@ -213,7 +215,12 @@ export class Runner {
         await sandbox?.close();
         this.isolated.delete(cwd);
       }
-    });
+    };
+    return this.track(runId, (signal, inbox) =>
+      work(signal, inbox).then(hide, (e: Error) => {
+        throw new Error(hide(e.message), { cause: e });
+      }),
+    );
   }
 
   private async work(
@@ -228,9 +235,12 @@ export class Runner {
     }: Pick<RunContext, "sandbox" | "signal" | "inbox"> & { adapter: Adapter; repo: string; cwd: string },
   ): Promise<RunResult> {
     const { runId } = cmd;
+    const vars = Object.fromEntries(cmd.vars.map((v) => [v.name, v.value]));
+    const hide = redactor(cmd.vars);
     if (cmd.branch) {
       await setUp({
         sandbox,
+        vars,
         dir: cwd,
         repo,
         command: cmd.setupCommand,
@@ -242,16 +252,17 @@ export class Runner {
     return adapter({
       cmd: { ...cmd, cwd },
       sandbox,
+      env: vars,
       signal,
       inbox,
-      emit: (m) => void this.emit(m),
+      emit: (m) => void this.emit(hide(m)),
       ask: (kind, payload) =>
         new Promise((resolve, reject) => {
-          const id = this.emit({ t: "request", runId, kind, payload });
+          const id = this.emit({ t: "request", runId, kind, payload: hide(payload) });
           this.pending.set(id, { runId, resolve });
           signal.addEventListener("abort", () => reject(new Error("execução interrompida")), { once: true });
         }),
-      board: (name, args) => this.call(`tools/${name}`, { ...args, runId }, 15_000),
+      board: (name, args) => this.call(`tools/${name}`, { ...hide(args), runId }, 15_000),
     });
   }
 

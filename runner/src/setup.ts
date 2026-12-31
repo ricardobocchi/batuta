@@ -14,6 +14,7 @@ type Setup = {
   repo: string;
   command: string;
   signal: AbortSignal;
+  vars: Record<string, string>;
   /** Sem ele, o comando roda direto na máquina. */
   sandbox?: Sandbox;
   onStart(): void;
@@ -23,7 +24,7 @@ type Setup = {
  * Prepara o diretório novo de uma tarefa com o comando definido pelo usuário no projeto.
  * Roda uma vez por diretório; repete só se falhou ou se o comando mudou.
  */
-export async function setUp({ dir, repo, command, signal, sandbox, onStart }: Setup): Promise<void> {
+export async function setUp({ dir, repo, command, signal, vars, sandbox, onStart }: Setup): Promise<void> {
   if (!command) return;
   // Dentro do diretório do git, para não aparecer no diff.
   const marker = join(await git(dir, ["rev-parse", "--absolute-git-dir"]), "iapm-setup");
@@ -32,10 +33,10 @@ export async function setUp({ dir, repo, command, signal, sandbox, onStart }: Se
   signal.throwIfAborted();
   onStart();
   if (sandbox) {
-    const child = sandbox.shell(command, { IAPM_REPO: repo });
+    const child = sandbox.shell(command, { ...vars, IAPM_REPO: repo });
     await finish(child, command, signal, () => void sandbox.close());
   } else {
-    const env = { ...cleanEnv(process.env), IAPM_REPO: repo };
+    const env = { ...cleanEnv(process.env), ...vars, IAPM_REPO: repo };
     // Grupo próprio: interromper precisa alcançar também os processos filhos.
     const child = spawn("sh", ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     await finish(child, command, signal, () => process.kill(-child.pid!, "SIGKILL"));

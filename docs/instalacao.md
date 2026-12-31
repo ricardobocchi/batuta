@@ -295,7 +295,9 @@ make runner
 O backup roda todo dia e guarda as 14 cópias mais recentes em `~/.local/share/iapm/backups`. `make backup` faz uma na
 hora. As cópias ficam no mesmo disco do banco, então copie-as para outro lugar de vez em quando.
 
-O backup contém o banco. Guarde à parte o `.env` e o `runner/.env`.
+O backup contém o banco. Guarde à parte o `.env`, o `runner/.env` e a chave `~/.local/share/iapm/secret.key`. Sem essa
+chave, as **Variáveis** cadastradas no painel não podem ser lidas e precisam ser gravadas de novo. Não a guarde junto com
+os backups: quem tiver os dois lê os segredos.
 
 Para restaurar, com a mesma versão do sistema que gerou a cópia. **Isso substitui os dados atuais:**
 
@@ -316,6 +318,7 @@ systemctl --user start iapm-server
 | `IAPM_DSN` | Conexão com o MySQL. Obrigatória. |
 | `IAPM_ADDR` | Endereço do painel. Padrão: `127.0.0.1:8090`. |
 | `IAPM_ROOT_PASSWORD` | Senha do `root` na primeira execução. Sem ela, uma é gerada. |
+| `IAPM_KEY_FILE` | Chave que cifra as **Variáveis**. Padrão: `~/.local/share/iapm/secret.key`, criada na primeira execução. |
 | `IAPM_SECURE_COOKIE` | `1` quando o painel é acessado por HTTPS. |
 | `IAPM_FORGEJO_URL` | Endereço do Forgejo. Precisa ser HTTPS, exceto na própria máquina. |
 | `IAPM_FORGEJO_TOKEN` ou `IAPM_FORGEJO_TOKEN_FILE` | Token do Forgejo ou o arquivo que o contém. |

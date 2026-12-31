@@ -5,6 +5,7 @@ import {
   FolderGit2,
   History,
   Inbox,
+  KeyRound,
   LogOut,
   Moon,
   Settings,
@@ -12,7 +13,7 @@ import {
   Sun,
 } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, watchEffect } from "vue";
+import { type Component, computed, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useProposals } from "../lib/assistant";
 import { ROLE_WORKING } from "../lib/labels";
@@ -48,14 +49,16 @@ watchEffect(() => {
   document.title = `${waiting.value ? `(${waiting.value}) ` : ""}IA Project Manager`;
 });
 
-const links = [
+// desktop: no celular, abre por Ajustes; a barra inferior não comporta mais itens.
+const links: { to: string; label: string; icon: Component; desktop?: boolean }[] = [
   { to: "/", label: "Quadro", icon: SquareKanban },
   { to: "/pendencias", label: "Pendências", icon: Inbox },
   { to: "/assistente", label: "Assistente", icon: Bot },
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/projetos", label: "Projetos", icon: FolderGit2 },
+  { to: "/variaveis", label: "Variáveis", icon: KeyRound, desktop: true },
   { to: "/ajustes", label: "Ajustes", icon: Settings },
-  { to: "/ajuda", label: "Ajuda", icon: CircleQuestionMark },
+  { to: "/ajuda", label: "Ajuda", icon: CircleQuestionMark, desktop: true },
 ];
 
 const logout = () => endSession(qc);
@@ -75,9 +78,10 @@ const logout = () => endSession(qc);
           :key="l.to"
           :to="l.to"
           class="text-soft hover:text-ink relative flex flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs transition-colors md:flex-none md:flex-row md:gap-3 md:px-3 md:text-sm"
-          :class="
-            l.to === '/ajuda' && ['max-md:hidden', route.path.startsWith('/ajuda') && 'text-ink! bg-raised font-medium']
-          "
+          :class="[
+            l.desktop && 'max-md:hidden',
+            l.to === '/ajuda' && route.path.startsWith('/ajuda') && 'text-ink! bg-raised font-medium',
+          ]"
           exact-active-class="text-ink! md:bg-raised font-medium"
         >
           <component :is="l.icon" class="size-5 md:size-4" aria-hidden="true" />

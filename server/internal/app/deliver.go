@@ -145,7 +145,17 @@ func (a *App) deliver(c fiber.Ctx) error {
 		message += fmt.Sprintf("\n\nRefs #%d", *it.IssueNumber)
 		description = fmt.Sprintf("Closes #%d", *it.IssueNumber) // a descrição já está na issue
 	}
-	if _, err := a.git(ctx, p, it.Branch, "push", fiber.Map{"message": message, "tree": in.Tree}, 3*time.Minute); err != nil {
+	vars, err := a.variablesFor(ctx, a.q, p.ID)
+	if err != nil {
+		return err
+	}
+	secrets := map[string]string{} // o runner recusa o envio se achar um deles
+	for _, v := range vars {
+		if v.Secret {
+			secrets[v.Name] = v.Value
+		}
+	}
+	if _, err := a.git(ctx, p, it.Branch, "push", fiber.Map{"message": message, "tree": in.Tree, "secrets": secrets}, 3*time.Minute); err != nil {
 		return err
 	}
 	pr, err := f.OpenPull(ctx, p.Repo, forge.NewPull{Base: p.BaseBranch, Head: it.Branch, Title: it.Title, Body: a.pullBody(ctx, it.ID, description)})

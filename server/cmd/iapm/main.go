@@ -31,7 +31,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a, err := app.New(context.Background(), dsn, os.Getenv("IAPM_SECURE_COOKIE") == "1", forges)
+	key, err := loadKey()
+	if err != nil {
+		log.Fatal(err)
+	}
+	a, err := app.New(context.Background(), dsn, os.Getenv("IAPM_SECURE_COOKIE") == "1", forges, key)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -67,6 +71,27 @@ func loadEnv(path string) {
 			os.Setenv(k, v)
 		}
 	}
+}
+
+func loadKey() ([]byte, error) {
+	path := os.Getenv("IAPM_KEY_FILE")
+	if path == "" {
+		path = "~/.local/share/iapm/secret.key"
+	}
+	path, err := expandHome(path)
+	if err != nil {
+		return nil, err
+	}
+	return app.LoadKey(path)
+}
+
+func expandHome(path string) (string, error) {
+	rest, ok := strings.CutPrefix(path, "~/")
+	if !ok {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, rest), err
 }
 
 func loadForges() (app.Forges, error) {
@@ -108,12 +133,9 @@ func secret(name string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		path = filepath.Join(home, rest)
+	path, err := expandHome(path)
+	if err != nil {
+		return "", err
 	}
 	b, err := os.ReadFile(path)
 	return strings.TrimSpace(string(b)), err
