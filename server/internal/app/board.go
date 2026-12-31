@@ -56,6 +56,15 @@ func (a *App) saveProject(c fiber.Ctx) error {
 		return err
 	}
 	in.ID = fiber.Params[int64](c, "id")
+	id, err := a.storeProject(c.Context(), userActor(c), in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"id": id})
+}
+
+// checkProjectFields valida e normaliza o que não depende do banco.
+func checkProjectFields(in *db.UpdateProjectParams) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return bad("informe o nome do projeto")
@@ -80,15 +89,21 @@ func (a *App) saveProject(c fiber.Ctx) error {
 	if linked && in.BaseBranch == "" {
 		return bad("informe o branch base, que recebe os PRs")
 	}
-	ctx := c.Context()
-	err = a.tx(ctx, func(q *db.Queries) error {
+	return nil
+}
+
+func (a *App) storeProject(ctx context.Context, who actor, in db.UpdateProjectParams) (int64, error) {
+	if err := checkProjectFields(&in); err != nil {
+		return 0, err
+	}
+	err := a.tx(ctx, func(q *db.Queries) error {
 		if in.ID == 0 {
 			id, err := q.CreateProject(ctx, db.CreateProjectParams{Name: in.Name, Description: in.Description, RepoPath: in.RepoPath, RunnerID: in.RunnerID, Forge: in.Forge, Repo: in.Repo, BaseBranch: in.BaseBranch, ImportIssues: in.ImportIssues, TestCommand: in.TestCommand, SetupCommand: in.SetupCommand})
 			if err != nil {
 				return err
 			}
 			in.ID = id
-			return logEvent(ctx, q, userActor(c), id, nil, "project_created", fiber.Map{"name": in.Name})
+			return logEvent(ctx, q, who, id, nil, "project_created", fiber.Map{"name": in.Name})
 		}
 		old, err := q.LockProject(ctx, in.ID)
 		if err != nil {
@@ -106,13 +121,12 @@ func (a *App) saveProject(c fiber.Ctx) error {
 		if err := q.UpdateProject(ctx, in); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, userActor(c), in.ID, nil, "project_updated", fiber.Map{"before": old})
+		return logEvent(ctx, q, who, in.ID, nil, "project_updated", fiber.Map{"before": old})
 	})
-	if err != nil {
-		return err
+	if err == nil {
+		a.bus.publish(change{Topic: "projects"})
 	}
-	a.bus.publish(change{Topic: "projects"})
-	return c.JSON(fiber.Map{"id": in.ID})
+	return in.ID, err
 }
 
 type boardItem struct {
@@ -165,19 +179,35 @@ func searchTerms(s string) string {
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+type itemFilter struct {
+	Project  int64  `json:"projectId"`
+	Type     string `json:"-"`
+	Priority string `json:"-"`
+	Status   string `json:"-"`
+	Query    string `json:"query"`
+}
+
 func (a *App) listItems(c fiber.Ctx) error {
-	where, args := []string{"NOT p.archived"}, []any{}
-	if p := fiber.Query[int64](c, "project"); p != 0 {
-		where[0] = "i.project_id = ?"
-		args = append(args, p)
+	items, err := a.searchItems(c.Context(), itemFilter{fiber.Query[int64](c, "project"), c.Query("type"), c.Query("priority"), c.Query("status"), c.Query("q")})
+	if err != nil {
+		return err
 	}
-	for _, f := range []string{"type", "priority", "status"} {
-		if v := c.Query(f); v != "" {
-			where = append(where, "i."+f+" = ?")
-			args = append(args, v)
+	return c.JSON(items)
+}
+
+func (a *App) searchItems(ctx context.Context, f itemFilter) ([]boardItem, error) {
+	where, args := []string{"NOT p.archived"}, []any{}
+	if f.Project != 0 {
+		where[0] = "i.project_id = ?"
+		args = append(args, f.Project)
+	}
+	for _, x := range [][2]string{{"type", f.Type}, {"priority", f.Priority}, {"status", f.Status}} {
+		if x[1] != "" {
+			where = append(where, "i."+x[0]+" = ?")
+			args = append(args, x[1])
 		}
 	}
-	if s := strings.TrimSpace(c.Query("q")); s != "" {
+	if s := strings.TrimSpace(f.Query); s != "" {
 		// O LIKE cobre termos que o índice ignora (curtos ou stopwords).
 		like := "%" + likeEscaper.Replace(s) + "%"
 		cond := "i.title LIKE ? OR i.description LIKE ?"
@@ -188,11 +218,7 @@ func (a *App) listItems(c fiber.Ctx) error {
 		}
 		where = append(where, "("+cond+")")
 	}
-	items, err := a.queryItems(c.Context(), strings.Join(where, " AND ")+" ORDER BY i.position, i.id", args...)
-	if err != nil {
-		return err
-	}
-	return c.JSON(items)
+	return a.queryItems(ctx, strings.Join(where, " AND ")+" ORDER BY i.position, i.id", args...)
 }
 
 type itemPatch struct {

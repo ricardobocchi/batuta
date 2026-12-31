@@ -167,7 +167,8 @@ func TestTasksWithBranchesRunInParallel(t *testing.T) {
 	r.connect(nil, nil)
 	e.start(r, a)
 	e.start(r, b)
-	e.do("POST", fmt.Sprintf("/api/items/%d/messages", a), chat("oi"), 409)
+	e.do("POST", fmt.Sprintf("/api/items/%d/messages", a), chat("oi"), 202) // a mesma tarefa recebe a mensagem, sem um segundo agente
+	r.expect("say")
 }
 
 func TestProjectValidation(t *testing.T) {

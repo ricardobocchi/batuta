@@ -1,10 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { sep } from "node:path";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, normalize, sep } from "node:path";
 import WebSocket from "ws";
-import { type GitCommand, Worktrees } from "./git.ts";
+import { Inbox } from "./inbox.ts";
+import { clone, type GitCommand, Worktrees } from "./git.ts";
 import { setUp } from "./setup.ts";
-import type { Adapter, Answer, FromServer, RunCommand, ToServer } from "./protocol.ts";
+import type {
+  Adapter,
+  Answer,
+  AssistantAdapter,
+  AssistantCommand,
+  FromServer,
+  RunCommand,
+  RunResult,
+  ToServer,
+} from "./protocol.ts";
 
 export type Config = {
   url: string;
@@ -12,6 +22,9 @@ export type Config = {
   /** Únicos diretórios em que um agente pode ser iniciado. */
   roots: string[];
   adapters: Record<string, Adapter>;
+  assistants: Record<string, AssistantAdapter>;
+  /** Diretório vazio em que o assistente roda, fora de qualquer projeto. */
+  assistantDir: string;
   /** Onde ficam os diretórios de trabalho das tarefas. */
   worktrees: string;
   retryMs?: number;
@@ -36,6 +49,16 @@ export function allowedDir(dir: string, roots: string[]): string {
   return real;
 }
 
+/** Um caminho novo para clonar: o diretório existente mais próximo precisa estar nas raízes. */
+export function newDir(dir: string, roots: string[]): string {
+  if (!isAbsolute(dir) || normalize(dir) !== dir) throw new Error(`caminho inválido: ${dir}`);
+  if (existsSync(dir)) throw new Error(`o diretório já existe: ${dir}`);
+  let parent = dirname(dir);
+  while (!existsSync(parent)) parent = dirname(parent);
+  allowedDir(parent, roots);
+  return dir;
+}
+
 type Pending = { runId: string; resolve(a: Answer): void };
 
 export class Runner {
@@ -43,7 +66,7 @@ export class Runner {
   private ready = false;
   private closed = false;
   private outbox = new Map<string, ToServer>(); // até o ack do servidor
-  private runs = new Map<string, AbortController>();
+  private runs = new Map<string, { ctl: AbortController; inbox: Inbox }>();
   private pending = new Map<string, Pending>();
   private timer?: NodeJS.Timeout;
   private cfg: Config;
@@ -73,6 +96,7 @@ export class Runner {
         JSON.stringify({
           t: "hello",
           profiles: Object.keys(this.cfg.adapters),
+          roots: this.cfg.roots,
           runs: [...runs],
           requests: [...this.pending.keys()],
         }),
@@ -93,7 +117,7 @@ export class Runner {
   close() {
     this.closed = true;
     clearTimeout(this.timer);
-    for (const c of this.runs.values()) c.abort();
+    for (const { ctl } of this.runs.values()) ctl.abort();
     this.ws?.close();
   }
 
@@ -117,12 +141,21 @@ export class Runner {
       case "run":
         void this.run(m);
         break;
+      case "assistant":
+        void this.assist(m);
+        break;
       case "git":
         void this.git(m);
         break;
       case "stop":
-        this.runs.get(m.runId)?.abort();
+        this.runs.get(m.runId)?.ctl.abort();
         break;
+      case "say": {
+        const run = this.runs.get(m.runId);
+        if (run) run.inbox.push(m.text);
+        else this.emit({ t: "unread", runId: m.runId, body: m.text });
+        break;
+      }
       case "answer":
         this.pending.get(m.requestId)?.resolve(m.response);
         this.pending.delete(m.requestId);
@@ -134,18 +167,21 @@ export class Runner {
   private async git(cmd: GitCommand) {
     let reply: { data?: unknown; error?: string };
     try {
-      reply = { data: await this.trees.execute(allowedDir(cmd.repoPath, this.cfg.roots), cmd) };
+      reply = {
+        data:
+          cmd.op === "clone"
+            ? await clone(cmd.args!.url!, newDir(cmd.repoPath, this.cfg.roots))
+            : await this.trees.execute(allowedDir(cmd.repoPath, this.cfg.roots), cmd),
+      };
     } catch (e) {
       reply = { error: (e as Error).message };
     }
     if (this.ready) this.ws!.send(JSON.stringify({ t: "git_result", id: cmd.id, ...reply }));
   }
 
-  private async run(cmd: RunCommand) {
-    const ctl = new AbortController();
+  private run(cmd: RunCommand) {
     const { runId } = cmd;
-    this.runs.set(runId, ctl);
-    try {
+    return this.track(runId, async (signal, inbox) => {
       const adapter = this.cfg.adapters[cmd.profile];
       if (!adapter) throw new Error(`perfil desconhecido: ${cmd.profile}`);
       const repo = allowedDir(cmd.cwd, this.cfg.roots);
@@ -155,23 +191,50 @@ export class Runner {
           dir: cwd,
           repo,
           command: cmd.setupCommand,
-          signal: ctl.signal,
+          signal,
           onStart: () => this.emit({ t: "message", runId, role: "system", body: "Preparando o diretório da tarefa" }),
         });
       }
-      ctl.signal.throwIfAborted();
-      const r = await adapter({
+      signal.throwIfAborted();
+      return adapter({
         cmd: { ...cmd, cwd },
-        signal: ctl.signal,
+        signal,
+        inbox,
         emit: (m) => void this.emit(m),
         ask: (kind, payload) =>
           new Promise((resolve, reject) => {
             const id = this.emit({ t: "request", runId, kind, payload });
             this.pending.set(id, { runId, resolve });
-            ctl.signal.addEventListener("abort", () => reject(new Error("execução interrompida")), { once: true });
+            signal.addEventListener("abort", () => reject(new Error("execução interrompida")), { once: true });
           }),
-        board: (name, args) => this.board(name, { ...args, runId }),
+        board: (name, args) => this.call(`tools/${name}`, { ...args, runId }, 15_000),
       });
+    });
+  }
+
+  private assist(cmd: AssistantCommand) {
+    const { runId } = cmd;
+    return this.track(runId, async (signal, inbox) => {
+      const adapter = this.cfg.assistants[cmd.profile];
+      if (!adapter) throw new Error(`perfil sem assistente: ${cmd.profile}`);
+      mkdirSync(this.cfg.assistantDir, { recursive: true });
+      return adapter({
+        cmd: { ...cmd, cwd: this.cfg.assistantDir },
+        signal,
+        inbox,
+        emit: (m) => void this.emit(m),
+        panel: (name, args) => this.call(`assistant/${name}`, { runId, args }, 60_000),
+      });
+    });
+  }
+
+  /** Acompanha uma execução do começo ao fim e sempre informa como ela terminou. */
+  private async track(runId: string, work: (signal: AbortSignal, inbox: Inbox) => Promise<RunResult>) {
+    const ctl = new AbortController();
+    const inbox = new Inbox();
+    this.runs.set(runId, { ctl, inbox });
+    try {
+      const r = await work(ctl.signal, inbox);
       this.emit(
         ctl.signal.aborted
           ? { t: "result", runId, state: "stopped", costUsd: r.costUsd }
@@ -185,16 +248,17 @@ export class Runner {
       );
     } finally {
       this.runs.delete(runId);
+      if (!ctl.signal.aborted) for (const body of inbox.drain()) this.emit({ t: "unread", runId, body });
       for (const [id, p] of this.pending) if (p.runId === runId) this.pending.delete(id);
     }
   }
 
-  private async board(name: string, args: Record<string, unknown>) {
-    const res = await fetch(`${this.cfg.url}/api/runner/tools/${name}`, {
+  private async call(path: string, body: Record<string, unknown>, timeout: number) {
+    const res = await fetch(`${this.cfg.url}/api/runner/${path}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.cfg.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout),
     });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) throw new Error(data.error ?? `erro ${res.status}`);

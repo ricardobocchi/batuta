@@ -67,3 +67,29 @@ func TestForgejoRequiresHTTPSOutsideLocalhost(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateRepoChecksOwnerBeforeUsingTheTokenAccount(t *testing.T) {
+	created := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/user":
+			w.Write([]byte(`{"login":"Ana"}`))
+		case "POST /api/v1/user/repos":
+			created = "user"
+			w.Write([]byte(`{"full_name":"Ana/loja"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c, err := NewForgejo(srv.URL, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateRepo(t.Context(), "outro/loja", true, ""); !IsStatus(err, http.StatusForbidden) || created != "" {
+		t.Fatalf("criou em nome de outra conta: %v %q", err, created)
+	}
+	if r, err := c.CreateRepo(t.Context(), "ana/loja", true, ""); err != nil || r.FullName != "Ana/loja" {
+		t.Fatal(r, err)
+	}
+}

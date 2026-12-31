@@ -280,14 +280,22 @@ func (a *App) startFlow(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	id, err := a.beginFlow(c.Context(), userActor(c), fiber.Params[int64](c, "id"), in.Stages, in.AcceptEdits, in.Guidance)
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": id})
+}
+
+func (a *App) beginFlow(ctx context.Context, who actor, itemID int64, chosen flowStages, acceptEdits bool, guidance string) (int64, error) {
 	stages := flowStages{}
 	for _, st := range stageOrder {
-		if p := in.Stages[st]; p != "" {
+		if p := chosen[st]; p != "" {
 			stages[st] = p
 		}
 	}
 	if stages[db.FlowsStageDevelop] == "" {
-		return bad("escolha a IA que vai desenvolver")
+		return 0, bad("escolha a IA que vai desenvolver")
 	}
 	first := db.FlowsStageDevelop
 	if stages[db.FlowsStagePlan] != "" {
@@ -295,11 +303,9 @@ func (a *App) startFlow(c fiber.Ctx) error {
 	}
 	raw, err := json.Marshal(stages)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	ctx := c.Context()
 	var id int64
-	itemID := fiber.Params[int64](c, "id")
 	err = a.tx(ctx, func(q *db.Queries) error {
 		it, err := q.LockItem(ctx, itemID)
 		if err != nil {
@@ -320,17 +326,17 @@ func (a *App) startFlow(c fiber.Ctx) error {
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if id, err = q.CreateFlow(ctx, db.CreateFlowParams{ItemID: it.ID, Stage: first, Stages: raw, AcceptEdits: in.AcceptEdits, Guidance: strings.TrimSpace(in.Guidance)}); err != nil {
+		if id, err = q.CreateFlow(ctx, db.CreateFlowParams{ItemID: it.ID, Stage: first, Stages: raw, AcceptEdits: acceptEdits, Guidance: strings.TrimSpace(guidance)}); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, userActor(c), it.ProjectID, &it.ID, "flow_started", fiber.Map{"stages": stages, "acceptEdits": in.AcceptEdits})
+		return logEvent(ctx, q, who, it.ProjectID, &it.ID, "flow_started", fiber.Map{"stages": stages, "acceptEdits": acceptEdits})
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	a.bus.publish(change{Topic: "items", ItemID: itemID})
 	a.dispatchFlow(id)
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": id})
+	return id, nil
 }
 
 // resumeFlow continua um fluxo pausado, com uma orientação opcional.

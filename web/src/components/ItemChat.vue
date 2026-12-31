@@ -17,7 +17,17 @@ const { data: requests } = useRequests();
 
 const pending = computed(() => requests.value?.filter((r) => r.itemId === props.item.id) ?? []);
 const { profiles, blocked } = useProjectRunner(() => props.item.projectId);
-const flowBusy = computed(() => props.flow?.state === "running" || props.flow?.state === "waiting");
+/** Entre etapas do fluxo não há agente para ouvir. */
+const flowBusy = computed(
+  () => !props.item.running && (props.flow?.state === "running" || props.flow?.state === "waiting"),
+);
+const placeholder = computed(() => {
+  if (props.item.waiting && props.item.running)
+    return "O agente lê esta mensagem depois que você responder à pendência";
+  if (props.item.running) return "Fale com o agente. Ele lê assim que terminar a ação atual";
+  if (flowBusy.value) return "O fluxo está em andamento; a conversa volta quando um agente começar";
+  return "Mensagem para o agente (Ctrl+Enter envia)";
+});
 
 const chosen = ref("");
 const profile = computed({
@@ -136,17 +146,13 @@ onBeforeUnmount(() => observer.disconnect());
           class="placeholder:text-soft w-full resize-none bg-transparent px-2 py-1 outline-none"
           rows="3"
           aria-label="Mensagem para o agente"
-          :placeholder="
-            flowBusy
-              ? 'O fluxo está em andamento; a conversa volta quando ele parar'
-              : 'Mensagem para o agente (Ctrl+Enter envia)'
-          "
+          :placeholder="placeholder"
           @keydown.ctrl.enter.prevent="submit"
           @keydown.meta.enter.prevent="submit"
         />
         <div class="flex items-center gap-3">
           <select
-            v-if="profiles.length"
+            v-if="profiles.length && !item.running"
             v-model="profile"
             class="bg-sunken text-soft hover:text-ink min-w-0 rounded-lg px-1 py-2 text-xs"
             aria-label="IA usada"
@@ -170,9 +176,7 @@ onBeforeUnmount(() => observer.disconnect());
           >
             <Square class="size-3.5 fill-current" aria-hidden="true" />Interromper
           </button>
-          <button v-else class="btn btn-main" :disabled="!canSend">
-            <ArrowUp class="size-4" aria-hidden="true" />Enviar
-          </button>
+          <button class="btn btn-main" :disabled="!canSend"><ArrowUp class="size-4" aria-hidden="true" />Enviar</button>
         </div>
       </div>
     </form>

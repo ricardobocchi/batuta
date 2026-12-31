@@ -1,0 +1,197 @@
+# Guia de uso
+
+Antes de começar, siga a [instalação](instalacao.md) até o runner aparecer como **Conectado**.
+
+- [Como as peças se encaixam](#como-as-peças-se-encaixam)
+- [Começar com o assistente](#começar-com-o-assistente)
+- [Projetos](#projetos)
+- [Tarefas e quadro](#tarefas-e-quadro)
+- [Conversar com um agente](#conversar-com-um-agente)
+- [Fluxo de agentes](#fluxo-de-agentes)
+- [Revisar e enviar](#revisar-e-enviar)
+- [Pendências e avisos](#pendências-e-avisos)
+- [Histórico e decisões](#histórico-e-decisões)
+- [Usuários e runners](#usuários-e-runners)
+- [Segurança](#segurança)
+
+## Como as peças se encaixam
+
+- **Projeto**: um repositório na máquina de um runner.
+- **Tarefa**: uma tarefa, um bug ou uma funcionalidade do projeto. É onde você conversa com os agentes.
+- **Agente**: a IA trabalhando em uma tarefa. Ele registra no quadro o que faz.
+- **Assistente**: a IA que administra o painel. Cria projetos e tarefas, mas não mexe em código.
+
+O caminho comum é: criar a tarefa, iniciar o fluxo, aprovar o plano, revisar o diff, enviar o PR e fazer o merge.
+
+## Começar com o assistente
+
+O **Assistente** faz por você o que os formulários fazem. Alguns pedidos:
+
+- "Crie o repositório `acme/loja` no GitHub, clone em `/home/voce/projetos/loja` e cadastre o projeto."
+- "Cadastre como projeto o repositório `acme/api`, que já existe no Forgejo."
+- "Quero melhorar o checkout. Me ajude a pensar no que fazer e depois crie as tarefas."
+- "O que está esperando por mim?"
+- "Inicie o fluxo na tarefa do login, sem a etapa de planejamento."
+
+Você pode conversar antes de decidir. O assistente guarda o contexto até você clicar em **Nova conversa**.
+
+| O que ele faz | Precisa da sua confirmação |
+|---|---|
+| Consultar projetos, tarefas, pendências e repositórios | Não |
+| Criar e alterar tarefas | Não |
+| Criar repositório, privado por padrão | Sim |
+| Clonar repositório | Sim |
+| Criar ou alterar projeto | Sim |
+| Iniciar o fluxo de agentes | Sim |
+
+A confirmação mostra tudo o que será executado. Quando há várias, elas seguem a ordem. Se você recusar uma ou ela
+falhar, as seguintes são canceladas e o assistente propõe um ajuste. Ao recusar, você pode dizer o que mudar.
+
+O assistente não apaga nada, não mexe em usuários nem runners, não vê tokens e não lê arquivos ou código. Cada usuário
+tem a própria conversa.
+
+## Projetos
+
+Em **Projetos > Novo projeto**:
+
+| Campo | O que preencher |
+|---|---|
+| Runner | A máquina em que está o código |
+| Caminho do repositório | Caminho completo, dentro de `IAPM_ROOTS` |
+| Serviço de git e repositório | Opcionais. Ligam issues e PRs |
+| Criar tarefas a partir das issues abertas | Marcado, **todas** as issues abertas entram no quadro |
+| Branch base | De onde saem os branches das tarefas e para onde vão os PRs |
+| Preparar o diretório da tarefa | Comando que roda uma vez em cada diretório novo |
+| Comando de teste | Usado pelo fluxo de agentes |
+
+**Com branch base**, cada tarefa ganha branch e diretório próprios. Vários agentes trabalham ao mesmo tempo e a sua pasta
+não é tocada. É o modo recomendado, e o fluxo e o envio de PRs dependem dele.
+
+**Sem branch base**, o agente trabalha direto na sua pasta, um por vez.
+
+O diretório da tarefa começa só com o que está no git. Arquivos ignorados, como `.env` e `node_modules`, não vão junto.
+Resolva com o comando de preparação, que recebe em `$IAPM_REPO` o caminho do repositório original:
+
+```sh
+cp "$IAPM_REPO/.env" . && npm ci
+```
+
+Os comandos de preparação e de teste rodam **sem pedir permissão**.
+
+Arquivar um projeto tira as tarefas dele do quadro geral e impede novos trabalhos. Nada é apagado.
+
+## Tarefas e quadro
+
+O quadro mostra todos os projetos ou um só, pela barra lateral. Filtre por tipo e prioridade ou busque no título e na
+descrição. Arraste para mudar o status, ou use **Detalhes** na tarefa.
+
+- **Fundo âmbar**: um agente parou e espera você.
+- **Ponto verde pulsando**: um agente está trabalhando.
+- **Vermelho**: falhou.
+
+Capriche na descrição: ela é o que o agente recebe. Diga o resultado esperado e como saber que ficou pronto.
+
+Tarefas ligadas a issues são concluídas quando a issue fecha. Os agentes nunca concluem uma tarefa: eles param em
+**Em revisão**.
+
+## Conversar com um agente
+
+Abra a tarefa, escreva o que fazer e envie com `Ctrl+Enter`. O agente já conhece o título e a descrição. Escolha a IA ao
+lado do botão de enviar.
+
+Durante o trabalho, ele pode:
+
+- **perguntar**: responda escolhendo uma opção ou escrevendo a sua;
+- **pedir permissão** para um comando ou uma edição. Você pode permitir uma vez, permitir ações como aquela até o fim do
+  turno ou negar e dizer o que fazer.
+
+**Falar com o agente enquanto ele trabalha:** escreva na conversa da tarefa, a qualquer momento. Ele lê a mensagem assim
+que termina a ação atual, sem parar o trabalho. Serve para corrigir o rumo ("use a biblioteca que já existe"), responder
+a algo que você viu ou perguntar como está indo. Se ele estiver esperando uma resposta sua, lê depois que você responder.
+
+Para achar os agentes, use **Trabalhando agora**, na barra lateral: um clique abre a conversa.
+
+| Você quer | Use |
+|---|---|
+| Ajustar o rumo ou perguntar algo | Mensagem na conversa |
+| Que ele pare já | **Interromper**, e depois mande a nova orientação |
+| Mudar o que a tarefa pede | Mensagem agora e **Detalhes** para corrigir a descrição |
+
+Você pode fechar o navegador: o agente continua e as perguntas ficam em **Pendências**. **Interromper** para o agente, e
+a próxima mensagem retoma a conversa de onde parou.
+
+O valor em dólares é uma estimativa do Claude Code. No perfil da conta, ele não é cobrado.
+
+## Fluxo de agentes
+
+**Iniciar fluxo**, na tarefa, encadeia quatro papéis. Exige branch base no projeto.
+
+1. **Planejar**: estuda o código e apresenta um plano. Você aprova ou pede mudanças.
+2. **Desenvolver**: implementa e escreve testes.
+3. **Testar**: roda os testes em uma sessão nova.
+4. **Revisar**: lê o diff em outra sessão nova e procura problemas.
+
+Se o teste ou a revisão reprovar, a tarefa volta ao desenvolvimento. Depois de 3 rodadas, o fluxo pausa e espera sua
+orientação. Ele também pausa se um agente falhar ou se você interromper. **Retomar** continua do mesmo ponto.
+
+Em qualquer etapa, você pode escrever na conversa para o agente que está trabalhando. O que você disser também é passado
+às etapas seguintes.
+
+Ao iniciar, você escolhe a IA de cada etapa, pula as que não quiser, menos o desenvolvimento, e pode deixar o
+desenvolvedor editar arquivos da tarefa sem perguntar.
+
+| Situação | Sugestão |
+|---|---|
+| Mudança pequena e clara | Só a conversa, ou o fluxo sem planejamento |
+| Funcionalidade ou bug difícil | Fluxo completo |
+| Dúvida sobre o que fazer | Assistente, ou conversa na tarefa se depender do código |
+
+Quatro etapas consomem mais do seu plano do que uma conversa.
+
+## Revisar e enviar
+
+Na aba **Alterações**, confira o diff e clique no botão de envio. O sistema faz o commit do que faltar, o push e abre o
+PR, com as decisões registradas e `Closes #n` quando há issue. Se algo mudar depois da sua revisão, ele recusa o envio e
+pede que você confira de novo. Nunca há push forçado.
+
+Depois do envio:
+
+- **Comentários no PR** viram pendência. Peça ao agente para ler e tratar, revise e envie de novo.
+- **O merge** é feito por você no Forgejo ou no GitHub. Ele conclui a tarefa e remove o diretório dela.
+- **PR fechado sem merge**: a tarefa continua aberta, e a próxima mensagem começa um branch novo.
+
+A sincronização roda a cada minuto. **Projetos > Sincronizar** faz na hora.
+
+## Pendências e avisos
+
+**Pendências** reúne tudo o que espera você, de todos os projetos: propostas do assistente, planos, perguntas,
+permissões, comentários e falhas. Dá para responder ali mesmo. O número aparece no menu e no título da aba.
+
+**Ativar notificações do navegador** avisa quando o painel está aberto em segundo plano. Com o painel fechado, não há
+aviso.
+
+## Histórico e decisões
+
+**Histórico** mostra quem fez o quê, você ou os agentes, em todos os projetos ou em um. Cada tarefa tem o próprio
+histórico e a aba **Decisões**, em que os agentes registram as escolhas e os motivos.
+
+## Usuários e runners
+
+- **root**: cria usuários e runners, além de tudo o que o administrador faz.
+- **administrador**: gerencia projetos e tarefas e trabalha com os agentes.
+- **IA**: não é um usuário com senha. Os agentes aparecem no histórico com o papel e o perfil usados.
+
+Um usuário desativado perde o acesso na hora. Trocar a senha encerra as outras sessões. Revogar um runner invalida o
+token dele.
+
+## Segurança
+
+- **Quem entra no painel consegue executar código na máquina do runner.** Dê acesso só a quem você daria um terminal.
+- **Os agentes não estão isolados.** Eles começam dentro de `IAPM_ROOTS`, mas os comandos rodam com o seu usuário. A
+  proteção é a sua aprovação: leia o comando antes de permitir.
+- Valem as permissões do seu Claude Code, em `~/.claude` e no `.claude` do projeto. O que já está liberado lá não gera
+  pergunta. Isso não se aplica ao assistente, que ignora essas configurações.
+- **Issues e comentários são escritos por terceiros.** Os agentes são instruídos a tratá-los como dados, mas isso não é
+  garantia. Desconfie de um pedido de permissão que não combina com a tarefa.
+- Mantenha o painel em `127.0.0.1` ou atrás de uma VPN. Para usar HTTPS, coloque um proxy na frente e defina
+  `IAPM_SECURE_COOKIE=1`.

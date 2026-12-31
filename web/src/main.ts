@@ -5,6 +5,7 @@ import App from "./App.vue";
 import { ApiError } from "./lib/api";
 import "./lib/theme";
 import "./style.css";
+import AssistantView from "./views/AssistantView.vue";
 import BoardView from "./views/BoardView.vue";
 import HistoryView from "./views/HistoryView.vue";
 import InboxView from "./views/InboxView.vue";
@@ -15,6 +16,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/", component: BoardView },
+    { path: "/assistente", component: AssistantView },
     { path: "/pendencias", component: InboxView },
     { path: "/historico", component: HistoryView },
     { path: "/projetos", component: ProjectsView },

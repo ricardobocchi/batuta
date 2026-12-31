@@ -60,7 +60,11 @@ func New(ctx context.Context, dsn string, secureCookie bool, forges Forges) (*Ap
 	if _, err = p.Up(ctx); err != nil {
 		return nil, fmt.Errorf("migrations: %w", err)
 	}
-	return &App{sql: conn, q: db.New(conn), secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, sync: &syncer{status: map[int64]syncStatus{}}}, nil
+	q := db.New(conn)
+	if err := q.FailInterruptedActions(ctx); err != nil {
+		return nil, err
+	}
+	return &App{sql: conn, q: q, secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, sync: &syncer{status: map[int64]syncStatus{}}}, nil
 }
 
 func (a *App) Close() { a.sql.Close() }
@@ -81,23 +85,32 @@ func bad(msg string) error      { return fiber.NewError(fiber.StatusBadRequest, 
 func conflict(msg string) error { return fiber.NewError(fiber.StatusConflict, msg) }
 
 func errorHandler(c fiber.Ctx, err error) error {
+	err = publicError(err)
 	var fe *fiber.Error
-	var me *mysql.MySQLError
-	switch {
-	case errors.As(err, &fe):
-	case errors.Is(err, sql.ErrNoRows):
-		fe = fiber.NewError(fiber.StatusNotFound, "não encontrado")
-	case errors.As(err, &me) && me.Number == 1062:
-		fe = fiber.NewError(fiber.StatusConflict, "já existe um registro com esse nome")
-	case errors.As(err, &me) && me.Number == 1452:
-		fe = fiber.NewError(fiber.StatusBadRequest, "referência inexistente")
-	case errors.As(err, &me) && me.Number == 1406:
-		fe = fiber.NewError(fiber.StatusBadRequest, "texto longo demais")
-	default:
+	if !errors.As(err, &fe) {
 		log.Printf("%s %s: %v", c.Method(), c.Path(), err)
 		fe = fiber.NewError(fiber.StatusInternalServerError, "erro interno")
 	}
 	return c.Status(fe.Code).JSON(fiber.Map{"error": fe.Message})
+}
+
+// publicError traduz os erros que o usuário pode resolver; os outros voltam como vieram.
+func publicError(err error) error {
+	var fe *fiber.Error
+	var me *mysql.MySQLError
+	switch {
+	case errors.As(err, &fe):
+		return fe
+	case errors.Is(err, sql.ErrNoRows):
+		return fiber.NewError(fiber.StatusNotFound, "não encontrado")
+	case errors.As(err, &me) && me.Number == 1062:
+		return conflict("já existe um registro com esse nome")
+	case errors.As(err, &me) && me.Number == 1452:
+		return bad("referência inexistente")
+	case errors.As(err, &me) && me.Number == 1406:
+		return bad("texto longo demais")
+	}
+	return err
 }
 
 func body[T any](c fiber.Ctx) (T, error) {
@@ -123,6 +136,7 @@ func (a *App) Fiber() *fiber.App {
 	r := f.Group("/api/runner", a.runnerAuth)
 	r.Get("/ws", a.runnerWS())
 	r.Post("/tools/:name", a.runnerTool)
+	r.Post("/assistant/:name", a.assistantTool)
 
 	api := f.Group("/api", csrf)
 	api.Post("/login", loginLimiter(), a.login)
@@ -166,6 +180,12 @@ func (a *App) Fiber() *fiber.App {
 	u.Get("/items/:id/changes", a.getChanges)
 	u.Post("/items/:id/deliver", a.deliver)
 	u.Get("/events", a.listEvents)
+
+	u.Get("/assistant", a.getAssistant)
+	u.Post("/assistant/messages", a.askAssistant)
+	u.Post("/assistant/stop", a.stopAssistant)
+	u.Post("/assistant/reset", a.resetAssistant)
+	u.Post("/assistant/actions/:id", a.answerAction)
 
 	u.Get("/requests", a.listRequests)
 	u.Post("/requests/:id/answer", a.answerRequest)

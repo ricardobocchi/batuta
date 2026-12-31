@@ -140,3 +140,25 @@ func TestBoardToolsAreLimitedToTheRunProject(t *testing.T) {
 	r.emit(id(9), map[string]any{"t": "result", "runId": runID, "state": "done"})
 	tool("update_task", map[string]any{"status": "todo"}, 403) // execução encerrada
 }
+
+func TestMessageReachesAWorkingAgent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	r, _, item := e.seed()
+	r.connect(nil, nil)
+	run := e.start(r, item)
+	path := fmt.Sprintf("/api/items/%d/messages", item)
+	e.do("POST", path, chat("use tabs"), 202)
+	if m := r.expect("say"); m["runId"] != run["runId"] || m["text"] != "use tabs" {
+		t.Fatalf("mensagem inesperada: %v", m)
+	}
+	if ms := e.list(path); len(ms) != 2 || ms[1]["body"] != "use tabs" || ms[1]["role"] != "user" {
+		t.Fatalf("conversa: %v", ms)
+	}
+	// O agente terminou antes de ler: a mensagem abre outro turno.
+	r.emit(id(1), map[string]any{"t": "result", "runId": run["runId"], "state": "done"})
+	r.emit(id(2), map[string]any{"t": "unread", "runId": run["runId"], "body": "use tabs"})
+	if next := r.expect("run"); next["prompt"] != "use tabs" {
+		t.Fatalf("a mensagem se perdeu: %v", next)
+	}
+}

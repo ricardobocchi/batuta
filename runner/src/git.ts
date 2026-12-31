@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 
 const MAX_PATCH = 400_000;
@@ -20,11 +20,11 @@ export type Changes = {
 export type GitCommand = {
   t: "git";
   id: string;
-  op: "diff" | "push" | "cleanup";
+  op: "diff" | "push" | "cleanup" | "clone";
   repoPath: string;
   branch: string;
   base: string;
-  args: { message?: string; tree?: string } | null;
+  args: { message?: string; tree?: string; url?: string } | null;
 };
 
 export function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 120_000): Promise<string> {
@@ -53,6 +53,13 @@ const succeeds = (cwd: string, args: string[]) =>
     () => true,
     () => false,
   );
+
+/** Clona em um diretório que ainda não existe. */
+export async function clone(url: string, dir: string): Promise<null> {
+  mkdirSync(dirname(dir), { recursive: true });
+  await git(dirname(dir), ["clone", "--", url, dir], {}, 10 * 60_000);
+  return null;
+}
 
 /** Operações de git do projeto. Cada tarefa tem o próprio branch e o próprio diretório de trabalho. */
 export class Worktrees {

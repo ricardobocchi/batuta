@@ -84,6 +84,29 @@ func (q *Queries) AnswerRequest(ctx context.Context, arg AnswerRequestParams) (i
 	return result.RowsAffected()
 }
 
+const archiveTurns = `-- name: ArchiveTurns :exec
+UPDATE assistant_turns SET archived = TRUE WHERE user_id = ?
+`
+
+func (q *Queries) ArchiveTurns(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, archiveTurns, userID)
+	return err
+}
+
+const cancelLaterActions = `-- name: CancelLaterActions :exec
+UPDATE assistant_actions SET state = 'cancelled' WHERE turn_id = ? AND id > ? AND state = 'open'
+`
+
+type CancelLaterActionsParams struct {
+	TurnID string `json:"turnId"`
+	ID     int64  `json:"id"`
+}
+
+func (q *Queries) CancelLaterActions(ctx context.Context, arg CancelLaterActionsParams) error {
+	_, err := q.db.ExecContext(ctx, cancelLaterActions, arg.TurnID, arg.ID)
+	return err
+}
+
 const cancelPlanRequests = `-- name: CancelPlanRequests :exec
 UPDATE requests SET state = 'cancelled' WHERE item_id = ? AND state = 'open' AND kind = 'plan'
 `
@@ -102,12 +125,34 @@ func (q *Queries) CancelRunRequests(ctx context.Context, runID *string) error {
 	return err
 }
 
+const cancelUserActions = `-- name: CancelUserActions :exec
+UPDATE assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id SET a.state = 'cancelled'
+WHERE t.user_id = ? AND a.state = 'open'
+`
+
+func (q *Queries) CancelUserActions(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, cancelUserActions, userID)
+	return err
+}
+
 const countLinkedItems = `-- name: CountLinkedItems :one
 SELECT COUNT(*) FROM items WHERE project_id = ? AND (issue_number IS NOT NULL OR pr_number IS NOT NULL)
 `
 
 func (q *Queries) CountLinkedItems(ctx context.Context, projectID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countLinkedItems, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPendingActions = `-- name: CountPendingActions :one
+SELECT COUNT(*) FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE t.user_id = ? AND NOT t.archived AND a.state IN ('open','running')
+`
+
+func (q *Queries) CountPendingActions(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPendingActions, userID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -122,6 +167,24 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createAction = `-- name: CreateAction :execlastid
+INSERT INTO assistant_actions (turn_id, kind, args, result) VALUES (?, ?, ?, '')
+`
+
+type CreateActionParams struct {
+	TurnID string               `json:"turnId"`
+	Kind   AssistantActionsKind `json:"kind"`
+	Args   json.RawMessage      `json:"args"`
+}
+
+func (q *Queries) CreateAction(ctx context.Context, arg CreateActionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createAction, arg.TurnID, arg.Kind, arg.Args)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
 }
 
 const createDecision = `-- name: CreateDecision :exec
@@ -362,6 +425,50 @@ func (q *Queries) CreateRunner(ctx context.Context, arg CreateRunnerParams) (int
 	return result.LastInsertId()
 }
 
+const createTurn = `-- name: CreateTurn :exec
+INSERT INTO assistant_turns (id, user_id, runner_id, profile, sdk_session_id) VALUES (?, ?, ?, ?, ?)
+`
+
+type CreateTurnParams struct {
+	ID           string  `json:"id"`
+	UserID       int64   `json:"userId"`
+	RunnerID     int64   `json:"runnerId"`
+	Profile      string  `json:"profile"`
+	SdkSessionID *string `json:"sdkSessionId"`
+}
+
+func (q *Queries) CreateTurn(ctx context.Context, arg CreateTurnParams) error {
+	_, err := q.db.ExecContext(ctx, createTurn,
+		arg.ID,
+		arg.UserID,
+		arg.RunnerID,
+		arg.Profile,
+		arg.SdkSessionID,
+	)
+	return err
+}
+
+const createTurnMessage = `-- name: CreateTurnMessage :exec
+INSERT IGNORE INTO assistant_messages (ext_id, turn_id, role, body) VALUES (?, ?, ?, ?)
+`
+
+type CreateTurnMessageParams struct {
+	ExtID  string                `json:"extId"`
+	TurnID string                `json:"turnId"`
+	Role   AssistantMessagesRole `json:"role"`
+	Body   string                `json:"body"`
+}
+
+func (q *Queries) CreateTurnMessage(ctx context.Context, arg CreateTurnMessageParams) error {
+	_, err := q.db.ExecContext(ctx, createTurnMessage,
+		arg.ExtID,
+		arg.TurnID,
+		arg.Role,
+		arg.Body,
+	)
+	return err
+}
+
 const createUser = `-- name: CreateUser :execlastid
 INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)
 `
@@ -431,6 +538,22 @@ func (q *Queries) DismissItemNotices(ctx context.Context, itemID int64) error {
 	return err
 }
 
+const earlierPendingActions = `-- name: EarlierPendingActions :one
+SELECT COUNT(*) FROM assistant_actions WHERE turn_id = ? AND id < ? AND state IN ('open','running')
+`
+
+type EarlierPendingActionsParams struct {
+	TurnID string `json:"turnId"`
+	ID     int64  `json:"id"`
+}
+
+func (q *Queries) EarlierPendingActions(ctx context.Context, arg EarlierPendingActionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, earlierPendingActions, arg.TurnID, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const endRun = `-- name: EndRun :execrows
 UPDATE runs SET state = ?, cost_usd = ?, error = ?, ended_at = NOW(3) WHERE id = ? AND state = 'running'
 `
@@ -453,6 +576,40 @@ func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const endTurn = `-- name: EndTurn :execrows
+UPDATE assistant_turns SET state = ?, cost_usd = ?, error = ? WHERE id = ? AND state = 'running'
+`
+
+type EndTurnParams struct {
+	State   AssistantTurnsState `json:"state"`
+	CostUsd *float64            `json:"costUsd"`
+	Error   *string             `json:"error"`
+	ID      string              `json:"id"`
+}
+
+func (q *Queries) EndTurn(ctx context.Context, arg EndTurnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, endTurn,
+		arg.State,
+		arg.CostUsd,
+		arg.Error,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const failInterruptedActions = `-- name: FailInterruptedActions :exec
+UPDATE assistant_actions SET state = 'failed', result = 'o servidor foi reiniciado durante a ação; confira se ela chegou a acontecer'
+WHERE state = 'running'
+`
+
+func (q *Queries) FailInterruptedActions(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, failInterruptedActions)
+	return err
 }
 
 const getFlow = `-- name: GetFlow :one
@@ -618,6 +775,28 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash string) (User, e
 	return i, err
 }
 
+const getTurn = `-- name: GetTurn :one
+SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE id = ?
+`
+
+func (q *Queries) GetTurn(ctx context.Context, id string) (AssistantTurn, error) {
+	row := q.db.QueryRowContext(ctx, getTurn, id)
+	var i AssistantTurn
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RunnerID,
+		&i.Profile,
+		&i.State,
+		&i.SdkSessionID,
+		&i.Error,
+		&i.CostUsd,
+		&i.Archived,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT id, username, password_hash, role, disabled, created_at FROM users WHERE id = ?
 `
@@ -749,6 +928,28 @@ func (q *Queries) LastSessionRun(ctx context.Context, arg LastSessionRunParams) 
 	return i, err
 }
 
+const lastTurn = `-- name: LastTurn :one
+SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE user_id = ? AND NOT archived ORDER BY created_at DESC LIMIT 1
+`
+
+func (q *Queries) LastTurn(ctx context.Context, userID int64) (AssistantTurn, error) {
+	row := q.db.QueryRowContext(ctx, lastTurn, userID)
+	var i AssistantTurn
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RunnerID,
+		&i.Profile,
+		&i.State,
+		&i.SdkSessionID,
+		&i.Error,
+		&i.CostUsd,
+		&i.Archived,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const linkIssue = `-- name: LinkIssue :exec
 UPDATE items SET issue_number = ?, issue_url = ? WHERE id = ?
 `
@@ -762,6 +963,43 @@ type LinkIssueParams struct {
 func (q *Queries) LinkIssue(ctx context.Context, arg LinkIssueParams) error {
 	_, err := q.db.ExecContext(ctx, linkIssue, arg.IssueNumber, arg.IssueUrl, arg.ID)
 	return err
+}
+
+const listActions = `-- name: ListActions :many
+SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE t.user_id = ? AND NOT t.archived ORDER BY a.id
+`
+
+func (q *Queries) ListActions(ctx context.Context, userID int64) ([]AssistantAction, error) {
+	rows, err := q.db.QueryContext(ctx, listActions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssistantAction{}
+	for rows.Next() {
+		var i AssistantAction
+		if err := rows.Scan(
+			&i.ID,
+			&i.TurnID,
+			&i.Kind,
+			&i.Args,
+			&i.State,
+			&i.Result,
+			&i.Reported,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDecisions = `-- name: ListDecisions :many
@@ -1229,6 +1467,41 @@ func (q *Queries) ListStalledFlows(ctx context.Context, runnerID *int64) ([]int6
 	return items, nil
 }
 
+const listTurnMessages = `-- name: ListTurnMessages :many
+SELECT m.id, m.ext_id, m.turn_id, m.role, m.body, m.created_at FROM assistant_messages m JOIN assistant_turns t ON t.id = m.turn_id
+WHERE t.user_id = ? AND NOT t.archived ORDER BY m.id
+`
+
+func (q *Queries) ListTurnMessages(ctx context.Context, userID int64) ([]AssistantMessage, error) {
+	rows, err := q.db.QueryContext(ctx, listTurnMessages, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssistantMessage{}
+	for rows.Next() {
+		var i AssistantMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExtID,
+			&i.TurnID,
+			&i.Role,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, username, password_hash, role, disabled, created_at FROM users ORDER BY username
 `
@@ -1261,6 +1534,32 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAction = `-- name: LockAction :one
+SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE a.id = ? AND t.user_id = ? AND NOT t.archived FOR UPDATE
+`
+
+type LockActionParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"userId"`
+}
+
+func (q *Queries) LockAction(ctx context.Context, arg LockActionParams) (AssistantAction, error) {
+	row := q.db.QueryRowContext(ctx, lockAction, arg.ID, arg.UserID)
+	var i AssistantAction
+	err := row.Scan(
+		&i.ID,
+		&i.TurnID,
+		&i.Kind,
+		&i.Args,
+		&i.State,
+		&i.Result,
+		&i.Reported,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const lockFlow = `-- name: LockFlow :one
@@ -1340,6 +1639,15 @@ func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
 	return i, err
 }
 
+const markActionReported = `-- name: MarkActionReported :exec
+UPDATE assistant_actions SET reported = TRUE WHERE id = ?
+`
+
+func (q *Queries) MarkActionReported(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, markActionReported, id)
+	return err
+}
+
 const maxPosition = `-- name: MaxPosition :one
 SELECT CAST(COALESCE(MAX(position), 0) AS DOUBLE) AS max_position FROM items
 `
@@ -1401,6 +1709,21 @@ func (q *Queries) RunningOnRunner(ctx context.Context, runnerID int64) ([]Run, e
 		return nil, err
 	}
 	return items, nil
+}
+
+const setActionState = `-- name: SetActionState :exec
+UPDATE assistant_actions SET state = ?, result = ? WHERE id = ?
+`
+
+type SetActionStateParams struct {
+	State  AssistantActionsState `json:"state"`
+	Result string                `json:"result"`
+	ID     int64                 `json:"id"`
+}
+
+func (q *Queries) SetActionState(ctx context.Context, arg SetActionStateParams) error {
+	_, err := q.db.ExecContext(ctx, setActionState, arg.State, arg.Result, arg.ID)
+	return err
 }
 
 const setItemBranch = `-- name: SetItemBranch :exec
@@ -1469,6 +1792,20 @@ func (q *Queries) SetRunVerdict(ctx context.Context, arg SetRunVerdictParams) er
 	return err
 }
 
+const setTurnSession = `-- name: SetTurnSession :exec
+UPDATE assistant_turns SET sdk_session_id = ? WHERE id = ?
+`
+
+type SetTurnSessionParams struct {
+	SdkSessionID *string `json:"sdkSessionId"`
+	ID           string  `json:"id"`
+}
+
+func (q *Queries) SetTurnSession(ctx context.Context, arg SetTurnSessionParams) error {
+	_, err := q.db.ExecContext(ctx, setTurnSession, arg.SdkSessionID, arg.ID)
+	return err
+}
+
 const setUserDisabled = `-- name: SetUserDisabled :exec
 UPDATE users SET disabled = ? WHERE id = ?
 `
@@ -1504,6 +1841,44 @@ UPDATE runners SET last_seen_at = NOW(3) WHERE id = ?
 func (q *Queries) TouchRunner(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, touchRunner, id)
 	return err
+}
+
+const turnsOnRunner = `-- name: TurnsOnRunner :many
+SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE state = 'running' AND runner_id = ?
+`
+
+func (q *Queries) TurnsOnRunner(ctx context.Context, runnerID int64) ([]AssistantTurn, error) {
+	rows, err := q.db.QueryContext(ctx, turnsOnRunner, runnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssistantTurn{}
+	for rows.Next() {
+		var i AssistantTurn
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.RunnerID,
+			&i.Profile,
+			&i.State,
+			&i.SdkSessionID,
+			&i.Error,
+			&i.CostUsd,
+			&i.Archived,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateFlow = `-- name: UpdateFlow :exec

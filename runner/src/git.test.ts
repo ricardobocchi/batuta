@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { type Changes, type GitCommand, Worktrees } from "./git.ts";
+import { type Changes, clone, type GitCommand, Worktrees } from "./git.ts";
 
 let root: string, origin: string, repo: string, trees: Worktrees;
 const sh = (cwd: string, ...args: string[]) =>
@@ -93,4 +93,11 @@ it("a limpeza preserva trabalho não salvo", async () => {
   await trees.execute(repo, cmd("cleanup"));
   expect(existsSync(dir)).toBe(false);
   await trees.execute(repo, cmd("cleanup")); // repetir não é erro
+});
+
+it("clona em um diretório novo e não deixa sobras quando falha", async () => {
+  await clone(origin, join(root, "novo/loja"));
+  expect(readFileSync(join(root, "novo/loja/a.txt"), "utf8")).toBe("um\n");
+  await expect(clone(join(root, "nada.git"), join(root, "novo/x"))).rejects.toThrow(/clone/);
+  expect(existsSync(join(root, "novo/x"))).toBe(false);
 });

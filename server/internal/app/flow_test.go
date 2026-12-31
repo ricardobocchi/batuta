@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"iapm/internal/db"
@@ -172,4 +173,20 @@ func TestFlowNeedsItsOwnDirectory(t *testing.T) {
 	e := newEnv(t)
 	_, _, item := e.seed()
 	e.do("POST", fmt.Sprintf("/api/items/%d/flow", item), allStages(false), 409)
+}
+
+func TestWhatTheUserSaysReachesLaterStages(t *testing.T) {
+	t.Parallel()
+	e, _, r, _ := forgeEnv(t)
+	item := e.item(1, "Fluxo")
+	r.connect(nil, nil)
+	d := &flowDriver{fakeRunner: r}
+	e.do("POST", fmt.Sprintf("/api/items/%d/flow", item), map[string]any{"stages": map[string]string{"develop": "claude-account", "review": "claude-account"}}, 201)
+	run := d.stage("develop")
+	e.do("POST", fmt.Sprintf("/api/items/%d/messages", item), chat("sem dependências novas"), 202)
+	r.expect("say")
+	d.finish(run, "done", "")
+	if p := d.stage("review")["prompt"].(string); !strings.Contains(p, "sem dependências novas") {
+		t.Fatalf("o revisor não soube do combinado: %s", p)
+	}
 }

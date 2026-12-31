@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Adapter } from "./protocol.ts";
-import { allowedDir, Runner } from "./runner.ts";
+import { allowedDir, newDir, Runner } from "./runner.ts";
 
 type Msg = Record<string, unknown> & { t: string; id: string };
 
@@ -25,6 +25,20 @@ describe("allowedDir", () => {
     expect(() => allowedDir(join(dir, "repos-privado"), [root])).toThrow(/fora/);
     expect(() => allowedDir(join(root, "link"), [root])).toThrow(/fora/);
     expect(() => allowedDir(join(root, "x"), [root])).toThrow(/inexistente/);
+  });
+});
+
+describe("newDir", () => {
+  it("aceita só caminhos novos dentro das raízes", () => {
+    const root = join(dir, "repos");
+    mkdirSync(join(root, "a"), { recursive: true });
+    symlinkSync(dir, join(root, "link"));
+    expect(newDir(join(root, "novo/loja"), [root])).toBe(join(root, "novo/loja"));
+    expect(() => newDir(join(root, "a"), [root])).toThrow(/já existe/);
+    expect(() => newDir(join(dir, "fora"), [root])).toThrow(/fora de/);
+    expect(() => newDir(join(root, "link/fora"), [root])).toThrow(/fora de/);
+    expect(() => newDir(root + "/../fora", [root])).toThrow(/inválido/);
+    expect(() => newDir("loja", [root])).toThrow(/inválido/);
   });
 });
 
@@ -48,6 +62,8 @@ describe("Runner", () => {
       roots: [dir],
       worktrees: join(dir, "trees"),
       adapters: { fake: adapter },
+      assistants: {},
+      assistantDir: join(dir, "assistant"),
       retryMs: 10,
     });
     runner.start();
@@ -135,5 +151,24 @@ describe("Runner", () => {
     s.ws.send(run("/"));
     expect(await s.next()).toMatchObject({ t: "result", state: "failed", error: expect.stringMatching(/fora/) });
     expect(called).toBe(false);
+  });
+
+  it("entrega mensagens durante o trabalho e devolve as que chegam tarde", async () => {
+    begin(async (ctx) => {
+      for await (const { text } of ctx.inbox) {
+        ctx.emit({ t: "message", runId: "r1", role: "assistant", body: text });
+        break;
+      }
+      return {};
+    });
+    const s = await accept(1);
+    await s.next();
+    s.ws.send(JSON.stringify({ t: "welcome" }));
+    s.ws.send(run());
+    s.ws.send(JSON.stringify({ t: "say", runId: "r1", text: "use tabs" }));
+    expect(await s.next()).toMatchObject({ t: "message", body: "use tabs" });
+    expect(await s.next()).toMatchObject({ t: "result", state: "done" });
+    s.ws.send(JSON.stringify({ t: "say", runId: "r1", text: "tarde" }));
+    expect(await s.next()).toMatchObject({ t: "unread", runId: "r1", body: "tarde" });
   });
 });

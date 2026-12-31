@@ -37,7 +37,7 @@ export function useSave<V, R = void>(fn: (v: V) => Promise<R>, ...keys: string[]
 }
 
 interface Change {
-  topic: "items" | "messages" | "requests" | "projects" | "runners";
+  topic: "items" | "messages" | "requests" | "projects" | "runners" | "assistant";
   itemId?: number;
   alert?: { kind: AgentRequest["kind"]; title: string };
 }

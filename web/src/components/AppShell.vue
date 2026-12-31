@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { FolderGit2, History, Inbox, LogOut, Moon, Settings, SquareKanban, Sun } from "@lucide/vue";
+import { Bot, FolderGit2, History, Inbox, LogOut, Moon, Settings, SquareKanban, Sun } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useProposals } from "../lib/assistant";
+import { ROLE_WORKING } from "../lib/labels";
 import { projectColor } from "../lib/projectColor";
-import { useLiveUpdates, useProjects, useRequests } from "../lib/queries";
+import { useItems, useLiveUpdates, useProjects, useRequests } from "../lib/queries";
 import { logout as endSession } from "../lib/session";
 import { theme, toggleTheme } from "../lib/theme";
 import { isBlocking, type User } from "../lib/types";
@@ -22,8 +24,12 @@ const { data: projects } = useProjects();
 const active = computed(() => projects.value?.filter((p) => !p.archived) ?? []);
 const { data: requests } = useRequests();
 const questions = computed(() => requests.value?.filter(isBlocking) ?? []);
-const waiting = computed(() => questions.value.length);
+const proposals = useProposals();
+const waiting = computed(() => questions.value.length + proposals.value.length);
 const waitingIn = (project: number) => questions.value.filter((r) => r.projectId === project).length;
+
+const { data: items } = useItems("");
+const working = computed(() => items.value?.filter((i) => i.running) ?? []);
 
 const panelId = computed(() => Number(route.query.item) || 0);
 const isCurrentProject = (id: number) => route.path === "/" && Number(route.query.project) === id;
@@ -34,6 +40,7 @@ watchEffect(() => {
 const links = [
   { to: "/", label: "Quadro", icon: SquareKanban },
   { to: "/pendencias", label: "Pendências", icon: Inbox },
+  { to: "/assistente", label: "Assistente", icon: Bot },
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/projetos", label: "Projetos", icon: FolderGit2 },
   { to: "/ajustes", label: "Ajustes", icon: Settings },
@@ -70,22 +77,41 @@ const logout = () => endSession(qc);
         </RouterLink>
       </nav>
 
-      <div v-if="active.length" class="mt-6 hidden min-h-0 flex-1 overflow-y-auto px-3 md:block">
-        <h2 class="text-soft px-3 pb-2 text-xs">Projetos ativos</h2>
-        <RouterLink
-          v-for="p in active"
-          :key="p.id"
-          :to="{ path: '/', query: { project: p.id } }"
-          class="hover:text-ink flex items-center gap-3 rounded-lg px-3 py-2 transition-colors"
-          :class="isCurrentProject(p.id) ? 'bg-raised text-ink' : 'text-soft'"
-          :aria-current="isCurrentProject(p.id) ? 'page' : undefined"
-        >
-          <span class="mx-1 size-2 shrink-0 rounded-full" :style="{ background: projectColor(p.id) }" />
-          <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
-          <span v-if="waitingIn(p.id)" class="text-wait text-xs font-semibold" title="Esperando você">{{
-            waitingIn(p.id)
-          }}</span>
-        </RouterLink>
+      <div class="mt-6 hidden min-h-0 flex-1 space-y-6 overflow-y-auto px-3 md:block">
+        <section v-if="working.length">
+          <h2 class="text-soft px-3 pb-2 text-xs">Trabalhando agora</h2>
+          <button
+            v-for="i in working"
+            :key="i.id"
+            class="hover:bg-raised flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition-colors"
+            @click="openItem(i.id)"
+          >
+            <span class="mx-1 mt-1.5 size-2 shrink-0 rounded-full" :class="i.waiting ? 'bg-wait' : 'bg-run pulse'" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate">{{ i.title }}</span>
+              <span class="block truncate text-xs" :class="i.waiting ? 'text-wait' : 'text-soft'">{{
+                i.waiting ? "Esperando você" : ROLE_WORKING[i.role || "chat"]
+              }}</span>
+            </span>
+          </button>
+        </section>
+        <section v-if="active.length">
+          <h2 class="text-soft px-3 pb-2 text-xs">Projetos ativos</h2>
+          <RouterLink
+            v-for="p in active"
+            :key="p.id"
+            :to="{ path: '/', query: { project: p.id } }"
+            class="hover:text-ink flex items-center gap-3 rounded-lg px-3 py-2 transition-colors"
+            :class="isCurrentProject(p.id) ? 'bg-raised text-ink' : 'text-soft'"
+            :aria-current="isCurrentProject(p.id) ? 'page' : undefined"
+          >
+            <span class="mx-1 size-2 shrink-0 rounded-full" :style="{ background: projectColor(p.id) }" />
+            <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+            <span v-if="waitingIn(p.id)" class="text-wait text-xs font-semibold" title="Esperando você">{{
+              waitingIn(p.id)
+            }}</span>
+          </RouterLink>
+        </section>
       </div>
 
       <div class="border-line mt-auto hidden items-center gap-1 border-t p-3 md:flex">

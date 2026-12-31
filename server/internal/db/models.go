@@ -11,6 +11,183 @@ import (
 	"time"
 )
 
+type AssistantActionsKind string
+
+const (
+	AssistantActionsKindCreateRepository AssistantActionsKind = "create_repository"
+	AssistantActionsKindCloneRepository  AssistantActionsKind = "clone_repository"
+	AssistantActionsKindSaveProject      AssistantActionsKind = "save_project"
+	AssistantActionsKindStartFlow        AssistantActionsKind = "start_flow"
+)
+
+func (e *AssistantActionsKind) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AssistantActionsKind(s)
+	case string:
+		*e = AssistantActionsKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AssistantActionsKind: %T", src)
+	}
+	return nil
+}
+
+type NullAssistantActionsKind struct {
+	AssistantActionsKind AssistantActionsKind `json:"assistantActionsKind"`
+	Valid                bool                 `json:"valid"` // Valid is true if AssistantActionsKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAssistantActionsKind) Scan(value any) error {
+	if value == nil {
+		ns.AssistantActionsKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AssistantActionsKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAssistantActionsKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AssistantActionsKind), nil
+}
+
+type AssistantActionsState string
+
+const (
+	AssistantActionsStateOpen      AssistantActionsState = "open"
+	AssistantActionsStateRunning   AssistantActionsState = "running"
+	AssistantActionsStateDone      AssistantActionsState = "done"
+	AssistantActionsStateFailed    AssistantActionsState = "failed"
+	AssistantActionsStateDenied    AssistantActionsState = "denied"
+	AssistantActionsStateCancelled AssistantActionsState = "cancelled"
+)
+
+func (e *AssistantActionsState) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AssistantActionsState(s)
+	case string:
+		*e = AssistantActionsState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AssistantActionsState: %T", src)
+	}
+	return nil
+}
+
+type NullAssistantActionsState struct {
+	AssistantActionsState AssistantActionsState `json:"assistantActionsState"`
+	Valid                 bool                  `json:"valid"` // Valid is true if AssistantActionsState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAssistantActionsState) Scan(value any) error {
+	if value == nil {
+		ns.AssistantActionsState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AssistantActionsState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAssistantActionsState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AssistantActionsState), nil
+}
+
+type AssistantMessagesRole string
+
+const (
+	AssistantMessagesRoleUser      AssistantMessagesRole = "user"
+	AssistantMessagesRoleAssistant AssistantMessagesRole = "assistant"
+	AssistantMessagesRoleTool      AssistantMessagesRole = "tool"
+)
+
+func (e *AssistantMessagesRole) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AssistantMessagesRole(s)
+	case string:
+		*e = AssistantMessagesRole(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AssistantMessagesRole: %T", src)
+	}
+	return nil
+}
+
+type NullAssistantMessagesRole struct {
+	AssistantMessagesRole AssistantMessagesRole `json:"assistantMessagesRole"`
+	Valid                 bool                  `json:"valid"` // Valid is true if AssistantMessagesRole is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAssistantMessagesRole) Scan(value any) error {
+	if value == nil {
+		ns.AssistantMessagesRole, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AssistantMessagesRole.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAssistantMessagesRole) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AssistantMessagesRole), nil
+}
+
+type AssistantTurnsState string
+
+const (
+	AssistantTurnsStateRunning AssistantTurnsState = "running"
+	AssistantTurnsStateDone    AssistantTurnsState = "done"
+	AssistantTurnsStateFailed  AssistantTurnsState = "failed"
+	AssistantTurnsStateStopped AssistantTurnsState = "stopped"
+)
+
+func (e *AssistantTurnsState) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AssistantTurnsState(s)
+	case string:
+		*e = AssistantTurnsState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AssistantTurnsState: %T", src)
+	}
+	return nil
+}
+
+type NullAssistantTurnsState struct {
+	AssistantTurnsState AssistantTurnsState `json:"assistantTurnsState"`
+	Valid               bool                `json:"valid"` // Valid is true if AssistantTurnsState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAssistantTurnsState) Scan(value any) error {
+	if value == nil {
+		ns.AssistantTurnsState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AssistantTurnsState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAssistantTurnsState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AssistantTurnsState), nil
+}
+
 type EventsActorType string
 
 const (
@@ -666,6 +843,39 @@ func (ns NullUsersRole) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.UsersRole), nil
+}
+
+type AssistantAction struct {
+	ID        int64                 `json:"id"`
+	TurnID    string                `json:"turnId"`
+	Kind      AssistantActionsKind  `json:"kind"`
+	Args      json.RawMessage       `json:"args"`
+	State     AssistantActionsState `json:"state"`
+	Result    string                `json:"result"`
+	Reported  bool                  `json:"reported"`
+	CreatedAt time.Time             `json:"createdAt"`
+}
+
+type AssistantMessage struct {
+	ID        int64                 `json:"id"`
+	ExtID     string                `json:"extId"`
+	TurnID    string                `json:"turnId"`
+	Role      AssistantMessagesRole `json:"role"`
+	Body      string                `json:"body"`
+	CreatedAt time.Time             `json:"createdAt"`
+}
+
+type AssistantTurn struct {
+	ID           string              `json:"id"`
+	UserID       int64               `json:"userId"`
+	RunnerID     int64               `json:"runnerId"`
+	Profile      string              `json:"profile"`
+	State        AssistantTurnsState `json:"state"`
+	SdkSessionID *string             `json:"sdkSessionId"`
+	Error        *string             `json:"error"`
+	CostUsd      *float64            `json:"costUsd"`
+	Archived     bool                `json:"archived"`
+	CreatedAt    time.Time           `json:"createdAt"`
 }
 
 type Decision struct {

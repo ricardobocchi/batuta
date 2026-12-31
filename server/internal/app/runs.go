@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 
@@ -92,6 +93,14 @@ func (a *App) sendMessage(c fiber.Ctx) error {
 	}
 	a.hub.dispatch.Lock()
 	defer a.hub.dispatch.Unlock()
+	if run, err := a.q.ActiveRunOnItem(c.Context(), fiber.Params[int64](c, "id")); err == nil {
+		if err := a.say(c.Context(), run, user(c).Username, in.Text); err != nil {
+			return err
+		}
+		return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"runId": run.ID})
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	run, err := a.launch(c.Context(), launch{
 		itemID: fiber.Params[int64](c, "id"), role: db.RunsRoleChat, profile: in.Profile, prompt: in.Text,
 		who: userActor(c), message: in.Text, messageRole: db.MessagesRoleUser,
@@ -100,6 +109,50 @@ func (a *App) sendMessage(c fiber.Ctx) error {
 		return err
 	}
 	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"runId": run.ID})
+}
+
+// say entrega uma mensagem ao agente que já está trabalhando, sem interromper.
+func (a *App) say(ctx context.Context, run db.Run, username, text string) error {
+	rc := a.hub.get(run.RunnerID)
+	if rc == nil {
+		return errRunnerOffline
+	}
+	err := a.tx(ctx, func(q *db.Queries) error {
+		if _, err := q.CreateMessage(ctx, db.CreateMessageParams{ExtID: uuid.NewString(), ItemID: run.ItemID, RunID: &run.ID, Role: db.MessagesRoleUser, Body: text, Actor: username}); err != nil {
+			return err
+		}
+		if run.FlowID == nil {
+			return nil
+		}
+		// As próximas etapas começam do zero e precisam conhecer o que foi combinado aqui.
+		f, err := q.LockFlow(ctx, *run.FlowID)
+		if err != nil {
+			return err
+		}
+		f.Guidance = strings.TrimSpace(f.Guidance + "\n\nDurante a etapa de " + strings.ToLower(stageNames[f.Stage]) + ", o usuário disse:\n" + text)
+		return saveFlow(ctx, q, f)
+	})
+	if err != nil {
+		return err
+	}
+	a.bus.publish(change{Topic: "messages", ItemID: run.ItemID})
+	if rc.send(fiber.Map{"t": "say", "runId": run.ID, "text": text}) != nil {
+		return conflict("a mensagem ficou registrada, mas o runner desconectou antes de recebê-la")
+	}
+	return nil
+}
+
+// redeliver trata a mensagem que chegou quando o agente já tinha terminado: abre um novo turno com ela.
+// Em um fluxo, ela já está na orientação das próximas etapas.
+func (a *App) redeliver(run db.Run, text string) {
+	if run.FlowID != nil {
+		return
+	}
+	a.hub.dispatch.Lock()
+	defer a.hub.dispatch.Unlock()
+	if _, err := a.launch(bg, launch{itemID: run.ItemID, role: db.RunsRoleChat, profile: run.Profile, prompt: text, who: system, message: "Continuando com a sua última mensagem", messageRole: db.MessagesRoleSystem}); err != nil {
+		log.Printf("mensagem tardia na tarefa %d: %v", run.ItemID, err)
+	}
 }
 
 // errRunnerOffline é separado dos outros conflitos porque um fluxo pode esperar o runner voltar.

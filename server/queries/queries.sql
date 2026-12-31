@@ -147,3 +147,50 @@ UPDATE items SET issue_number = ?, issue_url = ? WHERE id = ?;
 UPDATE items SET branch = ? WHERE id = ?;
 -- name: SetItemPR :exec
 UPDATE items SET pr_number = ?, pr_url = ?, pr_state = ?, pr_comments = ? WHERE id = ?;
+
+-- name: CreateTurn :exec
+INSERT INTO assistant_turns (id, user_id, runner_id, profile, sdk_session_id) VALUES (?, ?, ?, ?, ?);
+-- name: GetTurn :one
+SELECT * FROM assistant_turns WHERE id = ?;
+-- name: LastTurn :one
+SELECT * FROM assistant_turns WHERE user_id = ? AND NOT archived ORDER BY created_at DESC LIMIT 1;
+-- name: TurnsOnRunner :many
+SELECT * FROM assistant_turns WHERE state = 'running' AND runner_id = ?;
+-- name: SetTurnSession :exec
+UPDATE assistant_turns SET sdk_session_id = ? WHERE id = ?;
+-- name: EndTurn :execrows
+UPDATE assistant_turns SET state = ?, cost_usd = ?, error = ? WHERE id = ? AND state = 'running';
+-- name: ArchiveTurns :exec
+UPDATE assistant_turns SET archived = TRUE WHERE user_id = ?;
+
+-- name: CreateTurnMessage :exec
+INSERT IGNORE INTO assistant_messages (ext_id, turn_id, role, body) VALUES (?, ?, ?, ?);
+-- name: ListTurnMessages :many
+SELECT m.* FROM assistant_messages m JOIN assistant_turns t ON t.id = m.turn_id
+WHERE t.user_id = ? AND NOT t.archived ORDER BY m.id;
+
+-- name: CreateAction :execlastid
+INSERT INTO assistant_actions (turn_id, kind, args, result) VALUES (?, ?, ?, '');
+-- name: ListActions :many
+SELECT a.* FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE t.user_id = ? AND NOT t.archived ORDER BY a.id;
+-- name: CountPendingActions :one
+SELECT COUNT(*) FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE t.user_id = ? AND NOT t.archived AND a.state IN ('open','running');
+-- name: LockAction :one
+SELECT a.* FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE a.id = ? AND t.user_id = ? AND NOT t.archived FOR UPDATE;
+-- name: EarlierPendingActions :one
+SELECT COUNT(*) FROM assistant_actions WHERE turn_id = ? AND id < ? AND state IN ('open','running');
+-- name: SetActionState :exec
+UPDATE assistant_actions SET state = ?, result = ? WHERE id = ?;
+-- name: CancelLaterActions :exec
+UPDATE assistant_actions SET state = 'cancelled' WHERE turn_id = ? AND id > ? AND state = 'open';
+-- name: CancelUserActions :exec
+UPDATE assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id SET a.state = 'cancelled'
+WHERE t.user_id = ? AND a.state = 'open';
+-- name: MarkActionReported :exec
+UPDATE assistant_actions SET reported = TRUE WHERE id = ?;
+-- name: FailInterruptedActions :exec
+UPDATE assistant_actions SET state = 'failed', result = 'o servidor foi reiniciado durante a ação; confira se ela chegou a acontecer'
+WHERE state = 'running';

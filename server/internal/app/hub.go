@@ -23,6 +23,7 @@ type runnerConn struct {
 	conn     *ws.Conn   // a interna: o invólucro do contrib volta para um pool
 	mu       sync.Mutex // o WebSocket aceita só um escritor por vez
 	profiles []string
+	roots    []string // onde este runner aceita trabalhar
 
 	waitMu  sync.Mutex
 	waiting map[string]chan gitResult // operações de git à espera do runner
@@ -107,6 +108,7 @@ type inbound struct {
 	ID        string          `json:"id"`
 	RunID     string          `json:"runId"`
 	Profiles  []string        `json:"profiles"`
+	Roots     []string        `json:"roots"`
 	Runs      []string        `json:"runs"`
 	Requests  []string        `json:"requests"`
 	Role      string          `json:"role"`
@@ -190,7 +192,7 @@ func (a *App) welcome(r db.Runner, rc *runnerConn, hello inbound) error {
 	if hello.Profiles == nil {
 		hello.Profiles = []string{}
 	}
-	rc.profiles = hello.Profiles
+	rc.profiles, rc.roots = hello.Profiles, hello.Roots
 	if err := a.q.TouchRunner(bg, r.ID); err != nil {
 		return err
 	}
@@ -205,10 +207,24 @@ func (a *App) welcome(r db.Runner, rc *runnerConn, hello inbound) error {
 			}
 		}
 	}
+	turns, err := a.q.TurnsOnRunner(bg, r.ID)
+	if err != nil {
+		return err
+	}
+	for _, turn := range turns {
+		if !slices.Contains(hello.Runs, turn.ID) {
+			if err := a.endTurn(turn, db.AssistantTurnsStateFailed, nil, "o runner foi reiniciado durante a resposta"); err != nil {
+				return err
+			}
+		}
+	}
 	if err := rc.send(fiber.Map{"t": "welcome"}); err != nil {
 		return err
 	}
 	for _, id := range hello.Runs {
+		if turn, err := a.q.GetTurn(bg, id); err == nil && turn.State == db.AssistantTurnsStateRunning && turn.RunnerID == r.ID {
+			continue
+		}
 		if run, err := a.q.GetRun(bg, id); err != nil || run.State != db.RunsStateRunning || run.RunnerID != r.ID {
 			if err := rc.send(fiber.Map{"t": "stop", "runId": id}); err != nil {
 				return err
@@ -229,6 +245,11 @@ func (a *App) welcome(r db.Runner, rc *runnerConn, hello inbound) error {
 }
 
 func (a *App) handleInbound(r db.Runner, m inbound) error {
+	if turn, err := a.q.GetTurn(bg, m.RunID); err == nil && turn.RunnerID == r.ID {
+		return a.handleTurn(turn, m)
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	run, err := a.q.GetRun(bg, m.RunID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && run.RunnerID != r.ID) {
 		log.Printf("runner %s: execução desconhecida %q ignorada", r.Name, m.RunID)
@@ -259,6 +280,8 @@ func (a *App) handleInbound(r db.Runner, m inbound) error {
 		if n > 0 {
 			a.announce(run.ItemID, m.Kind)
 		}
+	case "unread":
+		go a.redeliver(run, m.Body)
 	case "result":
 		state := db.RunsState(m.State)
 		if state != db.RunsStateDone && state != db.RunsStateStopped {

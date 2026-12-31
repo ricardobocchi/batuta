@@ -145,3 +145,17 @@ export type AgentRequest = RequestBase &
     | { kind: "failure"; payload: { error: string } }
     | { kind: "finished"; payload: { ready?: boolean } }
   );
+
+export interface AssistantAction {
+  id: number;
+  kind: "create_repository" | "clone_repository" | "save_project" | "start_flow";
+  args: Record<string, unknown>;
+  state: "open" | "running" | "done" | "failed" | "denied" | "cancelled";
+  result: string;
+  createdAt: string;
+}
+export interface AssistantState {
+  turn: { state: Run["state"]; error: string | null; runnerId: number; profile: string } | null;
+  messages: { id: number; role: "user" | "assistant" | "tool"; body: string; createdAt: string }[];
+  actions: AssistantAction[];
+}

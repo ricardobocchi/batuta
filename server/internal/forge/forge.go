@@ -161,6 +161,36 @@ func (c *Client) OpenIssues(ctx context.Context, repo string) ([]Issue, error) {
 type Repo struct {
 	FullName      string `json:"full_name"`
 	DefaultBranch string `json:"default_branch"`
+	HTMLURL       string `json:"html_url"`
+	SSHURL        string `json:"ssh_url"`
+	CloneURL      string `json:"clone_url"`
+}
+
+func (c *Client) Repository(ctx context.Context, repo string) (Repo, error) {
+	return get[Repo](ctx, c, "/repos/"+repo)
+}
+
+// CreateRepo cria o repositório já com um commit, para existir um branch base.
+func (c *Client) CreateRepo(ctx context.Context, repo string, private bool, description string) (Repo, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	in := map[string]any{"name": name, "private": private, "description": description, "auto_init": true}
+	if !c.gh {
+		in["default_branch"] = "main"
+	}
+	var out Repo
+	err := c.do(ctx, http.MethodPost, "/orgs/"+owner+"/repos", in, &out)
+	if !IsStatus(err, http.StatusNotFound) {
+		return out, err
+	}
+	// Não é organização. Confere a conta antes: a API criaria em nome do dono do token, seja ele quem for.
+	me, err := get[User](ctx, c, "/user")
+	if err != nil {
+		return out, err
+	}
+	if !strings.EqualFold(me.Login, owner) {
+		return out, &Error{Service: c.name, Status: http.StatusForbidden, Message: owner + " não é uma organização acessível nem a conta deste token"}
+	}
+	return out, c.do(ctx, http.MethodPost, "/user/repos", in, &out)
 }
 
 // Repos lista os repositórios que o token alcança.

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import ActionCard from "../components/ActionCard.vue";
 import RequestCard from "../components/RequestCard.vue";
+import { useProposals } from "../lib/assistant";
 import { formatDate } from "../lib/labels";
 import { useRequests } from "../lib/queries";
 
 const emit = defineEmits<{ open: [id: number] }>();
 const { data: requests, error } = useRequests();
+const proposals = useProposals();
 const groups = computed(() =>
   [
     { title: "Esperando sua resposta", kinds: ["plan", "question", "permission"], tone: "bg-wait-bg border-wait-line" },
@@ -28,9 +31,14 @@ const enable = async () => (permission.value = await Notification.requestPermiss
       <button v-if="permission === 'default'" class="btn" @click="enable">Ativar notificações do navegador</button>
     </div>
     <p v-if="error" class="text-bad" role="alert">{{ error.message }}</p>
-    <p v-else-if="requests && !requests.length" class="text-soft">
+    <p v-else-if="requests && !requests.length && !proposals.length" class="text-soft">
       Nada esperando você. Perguntas e pedidos de permissão dos agentes aparecem aqui.
     </p>
+    <section v-if="proposals.length" class="space-y-3">
+      <h2 class="font-semibold">Propostas do assistente</h2>
+      <ActionCard v-for="(a, i) in proposals" :key="a.id" :action="a" :blocked="i > 0" />
+      <RouterLink to="/assistente" class="text-brand hover:underline">Abrir a conversa</RouterLink>
+    </section>
     <section v-for="g in groups" :key="g.title" class="space-y-3">
       <h2 class="font-semibold">{{ g.title }}</h2>
       <article v-for="r in g.list" :key="r.id" class="rounded-2xl border p-5" :class="g.tone">
