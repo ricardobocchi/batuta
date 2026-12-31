@@ -746,6 +746,7 @@ type Project struct {
 	BaseBranch   string        `json:"baseBranch"`
 	ImportIssues bool          `json:"importIssues"`
 	TestCommand  string        `json:"testCommand"`
+	SetupCommand string        `json:"setupCommand"`
 }
 
 type Request struct {

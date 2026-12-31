@@ -3,15 +3,21 @@ const CREDENTIAL = /^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_|AWS_BEARER_
 /** Marcas de uma sessão do Claude Code em volta do runner, que não podem vazar para o agente. */
 const SESSION = /^(CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_CODE_)/;
 
+/** O ambiente do runner sem credenciais de IA nem a configuração dele. */
+export function cleanEnv(base: NodeJS.ProcessEnv): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (v !== undefined && !CREDENTIAL.test(k) && !SESSION.test(k) && !k.startsWith("IAPM_")) env[k] = v;
+  }
+  return env;
+}
+
 /**
  * Cada perfil recebe só a própria credencial. No perfil "account" nenhuma chave chega ao
  * agente, então ele usa o login do Claude Code; a troca de conta para API nunca é automática.
  */
 export function profileEnv(profile: string, base: NodeJS.ProcessEnv): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) {
-    if (v !== undefined && !CREDENTIAL.test(k) && !SESSION.test(k) && !k.startsWith("IAPM_")) env[k] = v;
-  }
+  const env = cleanEnv(base);
   if (profile === "claude-api") {
     const key = base.IAPM_ANTHROPIC_API_KEY;
     if (!key) throw new Error("IAPM_ANTHROPIC_API_KEY não está definida no runner");

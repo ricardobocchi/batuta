@@ -92,6 +92,9 @@ func TestFlowGoesFromPlanToReadyWithOneCorrection(t *testing.T) {
 	e.do("POST", path+"/flow", map[string]any{"stages": map[string]string{"plan": "claude-account"}}, 400)
 	e.do("POST", path+"/flow", allStages(true), 201)
 	run := d.stage("plan")
+	if run["setupCommand"] != "npm ci" {
+		t.Fatalf("faltou o comando de preparação: %v", run)
+	}
 	if run["acceptEdits"] != false {
 		t.Fatal("só o desenvolvedor pode editar sem perguntar")
 	}

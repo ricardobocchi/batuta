@@ -83,7 +83,7 @@ func (a *App) saveProject(c fiber.Ctx) error {
 	ctx := c.Context()
 	err = a.tx(ctx, func(q *db.Queries) error {
 		if in.ID == 0 {
-			id, err := q.CreateProject(ctx, db.CreateProjectParams{Name: in.Name, Description: in.Description, RepoPath: in.RepoPath, RunnerID: in.RunnerID, Forge: in.Forge, Repo: in.Repo, BaseBranch: in.BaseBranch, ImportIssues: in.ImportIssues, TestCommand: in.TestCommand})
+			id, err := q.CreateProject(ctx, db.CreateProjectParams{Name: in.Name, Description: in.Description, RepoPath: in.RepoPath, RunnerID: in.RunnerID, Forge: in.Forge, Repo: in.Repo, BaseBranch: in.BaseBranch, ImportIssues: in.ImportIssues, TestCommand: in.TestCommand, SetupCommand: in.SetupCommand})
 			if err != nil {
 				return err
 			}

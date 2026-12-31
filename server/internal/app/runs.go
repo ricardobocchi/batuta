@@ -185,7 +185,7 @@ func (a *App) launch(ctx context.Context, l launch) (db.Run, error) {
 	}
 	err = rc.send(fiber.Map{
 		"t": "run", "runId": run.ID, "role": run.Role, "prompt": l.prompt, "profile": run.Profile, "resume": resume,
-		"cwd": pr.RepoPath, "branch": branch, "base": pr.BaseBranch, "testCommand": pr.TestCommand,
+		"cwd": pr.RepoPath, "branch": branch, "base": pr.BaseBranch, "testCommand": pr.TestCommand, "setupCommand": pr.SetupCommand,
 		"acceptEdits": l.flow != nil && l.flow.AcceptEdits && run.Role == db.RunsRoleDevelop,
 		"item":        fiber.Map{"id": it.ID, "title": it.Title, "description": it.Description, "type": it.Type}, "project": pr.Name,
 	})

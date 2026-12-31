@@ -62,7 +62,7 @@ func forgeEnv(t *testing.T) (e *env, f *fakeForge, r *fakeRunner, sync func(want
 	e = newForgeEnv(t, Forges{db.ProjectsForgeForgejo: c})
 	rn := e.do("POST", "/api/runners", map[string]string{"name": "local"}, 201)
 	r = &fakeRunner{e: e, token: rn["token"].(string)}
-	e.do("POST", "/api/projects", map[string]any{"name": "Loja", "repoPath": "/repo", "runnerId": rn["id"], "forge": "forgejo", "repo": "acme/loja", "baseBranch": "main", "importIssues": true}, 200)
+	e.do("POST", "/api/projects", map[string]any{"name": "Loja", "repoPath": "/repo", "runnerId": rn["id"], "forge": "forgejo", "repo": "acme/loja", "baseBranch": "main", "importIssues": true, "setupCommand": "npm ci"}, 200)
 	return e, f, r, func(want int) { t.Helper(); e.do("POST", "/api/projects/1/sync", nil, want) }
 }
 

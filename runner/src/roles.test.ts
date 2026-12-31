@@ -12,6 +12,7 @@ const cmd = (role: Role, testCommand = "make test"): RunCommand => ({
   resume: "",
   branch: "iapm/1",
   base: "main",
+  setupCommand: "",
   testCommand,
   acceptEdits: false,
   item: { id: 1, title: "T", description: "", type: "task" },

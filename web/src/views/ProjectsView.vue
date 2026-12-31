@@ -40,6 +40,7 @@ const create = () => {
     baseBranch: "",
     importIssues: true,
     testCommand: "",
+    setupCommand: "",
     archived: false,
   };
 };
@@ -121,6 +122,19 @@ const runnerName = (id: number | null) => runners.value?.find((r) => r.id === id
         <span class="text-soft mt-1 block"
           >Com ele, cada tarefa ganha branch e diretório próprios, e vários agentes trabalham em paralelo. Vazio, o
           agente trabalha direto no seu diretório.</span
+        >
+      </label>
+      <label v-if="form.baseBranch" class="block"
+        ><span class="label">Preparar o diretório da tarefa</span
+        ><input
+          v-model="form.setupCommand"
+          class="field font-mono"
+          maxlength="500"
+          placeholder='cp "$IAPM_REPO/.env" . && npm ci'
+        />
+        <span class="text-soft mt-1 block"
+          >Roda uma vez em cada diretório novo, sem pedir permissão. $IAPM_REPO é o caminho do repositório
+          original.</span
         >
       </label>
       <label class="block"

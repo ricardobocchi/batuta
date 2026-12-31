@@ -22,6 +22,32 @@ Requer Go 1.26, Node 20.19+, Docker e o Claude Code com login feito (`claude`, d
 6. `make runner`
 7. Em **Projetos**, cadastre o projeto com o runner e o caminho do repositório.
 
+## Início automático e backup
+
+`make install` cria três serviços do seu usuário no systemd, sem precisar de sudo:
+
+| Serviço | O que faz |
+|---|---|
+| `iapm-server` | Servidor. Começa com a sua sessão e volta sozinho se cair. |
+| `iapm-runner` | Runner dos agentes. Só começa quando `runner/.env` existe. |
+| `iapm-backup.timer` | Backup diário em `~/.local/share/iapm/backups`, com as 14 cópias mais recentes. |
+
+- Registros: `journalctl --user -u iapm-server -f`. Na primeira execução, a senha do `root` aparece ali; troque-a em **Ajustes**.
+- Depois de atualizar o código: `make install` de novo. Isso reinicia o runner e interrompe agentes em execução.
+- Os serviços param quando você encerra a sessão. Para mantê-los ligados: `loginctl enable-linger`.
+- Se a sua chave SSH tem senha, o runner não enxerga o agente SSH da sessão gráfica e o push falha.
+  Rode `systemctl --user import-environment SSH_AUTH_SOCK && systemctl --user restart iapm-runner` após o login.
+- `make backup` faz uma cópia na hora. As cópias ficam no mesmo disco; copie-as para outro lugar se forem importantes.
+- `make uninstall` remove os serviços e mantém os dados.
+
+Para restaurar, pare o servidor e carregue a cópia. Isso substitui os dados atuais:
+
+```sh
+systemctl --user stop iapm-server
+gunzip -c ARQUIVO.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot iapm'
+systemctl --user start iapm-server
+```
+
 ## Perfis de IA
 
 | Perfil | Credencial | Cobrança |
@@ -49,7 +75,8 @@ Configure um ou os dois no `.env` (veja `.env.example`) e escolha o serviço e o
 
 O push usa as credenciais de git da máquina do runner (o remoto `origin`). Os tokens de API ficam só no servidor;
 o agente apenas lê issues e PRs por ferramentas do quadro. Arquivos ignorados pelo git, como `.env` e
-`node_modules`, não existem no diretório da tarefa.
+`node_modules`, não existem no diretório da tarefa. Para criá-los, preencha **Preparar o diretório da tarefa** no
+projeto, por exemplo `cp "$IAPM_REPO/.env" . && npm ci`. O comando roda uma vez por diretório.
 
 ## Fluxo de agentes
 

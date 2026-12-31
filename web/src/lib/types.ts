@@ -29,6 +29,7 @@ export interface Project {
   baseBranch: string;
   importIssues: boolean;
   testCommand: string;
+  setupCommand: string;
   archived: boolean;
   sync: { at: string; error: string } | null;
 }

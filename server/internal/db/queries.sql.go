@@ -255,7 +255,7 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (i
 }
 
 const createProject = `-- name: CreateProject :execlastid
-INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command, setup_command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateProjectParams struct {
@@ -268,6 +268,7 @@ type CreateProjectParams struct {
 	BaseBranch   string        `json:"baseBranch"`
 	ImportIssues bool          `json:"importIssues"`
 	TestCommand  string        `json:"testCommand"`
+	SetupCommand string        `json:"setupCommand"`
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (int64, error) {
@@ -281,6 +282,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (i
 		arg.BaseBranch,
 		arg.ImportIssues,
 		arg.TestCommand,
+		arg.SetupCommand,
 	)
 	if err != nil {
 		return 0, err
@@ -506,7 +508,7 @@ func (q *Queries) GetItem(ctx context.Context, id int64) (Item, error) {
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command FROM projects WHERE id = ?
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE id = ?
 `
 
 func (q *Queries) GetProject(ctx context.Context, id int64) (Project, error) {
@@ -525,6 +527,7 @@ func (q *Queries) GetProject(ctx context.Context, id int64) (Project, error) {
 		&i.BaseBranch,
 		&i.ImportIssues,
 		&i.TestCommand,
+		&i.SetupCommand,
 	)
 	return i, err
 }
@@ -861,7 +864,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 }
 
 const listForgeProjects = `-- name: ListForgeProjects :many
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command FROM projects WHERE forge <> 'none' AND NOT archived
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE forge <> 'none' AND NOT archived
 `
 
 func (q *Queries) ListForgeProjects(ctx context.Context) ([]Project, error) {
@@ -886,6 +889,7 @@ func (q *Queries) ListForgeProjects(ctx context.Context) ([]Project, error) {
 			&i.BaseBranch,
 			&i.ImportIssues,
 			&i.TestCommand,
+			&i.SetupCommand,
 		); err != nil {
 			return nil, err
 		}
@@ -1122,7 +1126,7 @@ func (q *Queries) ListOpenRequests(ctx context.Context) ([]ListOpenRequestsRow, 
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command FROM projects ORDER BY archived, name
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects ORDER BY archived, name
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -1147,6 +1151,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.BaseBranch,
 			&i.ImportIssues,
 			&i.TestCommand,
+			&i.SetupCommand,
 		); err != nil {
 			return nil, err
 		}
@@ -1311,7 +1316,7 @@ func (q *Queries) LockItem(ctx context.Context, id int64) (Item, error) {
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command FROM projects WHERE id = ? FOR UPDATE
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE id = ? FOR UPDATE
 `
 
 func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
@@ -1330,6 +1335,7 @@ func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
 		&i.BaseBranch,
 		&i.ImportIssues,
 		&i.TestCommand,
+		&i.SetupCommand,
 	)
 	return i, err
 }
@@ -1555,7 +1561,7 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) error {
 }
 
 const updateProject = `-- name: UpdateProject :exec
-UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ? WHERE id = ?
+UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ?, setup_command = ? WHERE id = ?
 `
 
 type UpdateProjectParams struct {
@@ -1569,6 +1575,7 @@ type UpdateProjectParams struct {
 	BaseBranch   string        `json:"baseBranch"`
 	ImportIssues bool          `json:"importIssues"`
 	TestCommand  string        `json:"testCommand"`
+	SetupCommand string        `json:"setupCommand"`
 	ID           int64         `json:"id"`
 }
 
@@ -1584,6 +1591,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) er
 		arg.BaseBranch,
 		arg.ImportIssues,
 		arg.TestCommand,
+		arg.SetupCommand,
 		arg.ID,
 	)
 	return err

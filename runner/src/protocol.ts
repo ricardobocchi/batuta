@@ -12,7 +12,8 @@ export type RunCommand = {
   /** Vazio: o agente trabalha direto no diretório do projeto. */
   branch: string;
   base: string;
-  /** Definido pelo usuário no projeto; pode ser vazio. */
+  /** Definidos pelo usuário no projeto; podem ser vazios. */
+  setupCommand: string;
   testCommand: string;
   /** O usuário liberou edições dentro do diretório da tarefa. */
   acceptEdits: boolean;

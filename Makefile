@@ -14,6 +14,14 @@ server:
 runner:
 	cd runner && npm start
 
+.PHONY: install uninstall backup
+install: build
+	deploy/install.sh
+uninstall:
+	deploy/uninstall.sh
+backup:
+	deploy/backup.sh
+
 # Tudo o que precisa passar antes de um commit. Use `make -j check`.
 check: lint test
 

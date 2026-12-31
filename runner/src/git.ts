@@ -27,7 +27,7 @@ export type GitCommand = {
   args: { message?: string; tree?: string } | null;
 };
 
-function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 120_000): Promise<string> {
+export function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 120_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IAPM_|GIT_)/.test(k)));
     execFile(

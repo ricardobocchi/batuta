@@ -16,7 +16,7 @@ const need = (k: string) => {
   const v = process.env[k];
   if (!v) {
     console.error(`defina ${k} em runner/.env (veja o README)`);
-    process.exit(1);
+    process.exit(78); /* EX_CONFIG: o systemd não insiste */
   }
   return v;
 };

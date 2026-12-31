@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import WebSocket from "ws";
 import { type GitCommand, Worktrees } from "./git.ts";
+import { setUp } from "./setup.ts";
 import type { Adapter, Answer, FromServer, RunCommand, ToServer } from "./protocol.ts";
 
 export type Config = {
@@ -149,6 +150,15 @@ export class Runner {
       if (!adapter) throw new Error(`perfil desconhecido: ${cmd.profile}`);
       const repo = allowedDir(cmd.cwd, this.cfg.roots);
       const cwd = cmd.branch ? await this.trees.prepare(repo, cmd.branch, cmd.base) : repo;
+      if (cmd.branch) {
+        await setUp({
+          dir: cwd,
+          repo,
+          command: cmd.setupCommand,
+          signal: ctl.signal,
+          onStart: () => this.emit({ t: "message", runId, role: "system", body: "Preparando o diretório da tarefa" }),
+        });
+      }
       ctl.signal.throwIfAborted();
       const r = await adapter({
         cmd: { ...cmd, cwd },
