@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  color-scheme: dark;
+  --bg: light-dark(#f3f5f8, #0f1216);
+  --surface: light-dark(#ffffff, #1a1f26);
+  --raised: light-dark(#ffffff, #232a33);
+  --sunken: light-dark(#e9edf2, #14181d);
+  --line: light-dark(#d5dce4, #2c343f);
+  --ink: light-dark(#18212b, #e8ecf1);
+  --soft: light-dark(#566372, #98a4b3);
+  --brand: light-dark(#1c5fc4, #7db4ff);
+  --on-brand: light-dark(#ffffff, #0b1a2e);
+  --brand-bg: light-dark(#e2ecfb, #1c2b40);
+  /* Âmbar é reservado ao que espera o usuário. */
+  --wait: light-dark(#8f5400, #ffc163);
+  --wait-bg: light-dark(#fff1d8, #2f2615);
+  --wait-line: light-dark(#ecc684, #5e4a21);
+  --run: light-dark(#0b6e63, #5fd6c4);
+  --bad: light-dark(#b0271f, #ff938a);
+  --bad-bg: light-dark(#fde8e6, #351d1c);
+  --shadow: light-dark(rgb(24 33 43 / 0.08), rgb(0 0 0 / 0.35));
+  --project-l: 0.78;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --project-l: 0.55;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-raised: var(--raised);
+  --color-brand-bg: var(--brand-bg);
+  --color-wait-line: var(--wait-line);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-wait: var(--wait);
+  --color-wait-bg: var(--wait-bg);
+  --color-run: var(--run);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-ink text-sm antialiased;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    accent-color: var(--brand);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  .field {
+    @apply bg-sunken border-line hover:border-soft w-full rounded-lg border px-3 py-2 transition-colors;
+  }
+  .field::placeholder {
+    @apply text-soft;
+  }
+  .btn {
+    @apply border-line bg-raised hover:border-soft inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium transition-colors disabled:opacity-45;
+  }
+  .btn-main {
+    @apply bg-brand text-on-brand hover:border-brand border-transparent hover:brightness-110;
+  }
+  .icon-btn {
+    @apply text-soft hover:bg-raised hover:text-ink grid size-9 shrink-0 place-items-center rounded-lg transition-colors;
+  }
+  .panel {
+    @apply bg-surface border-line rounded-xl border;
+  }
+  .page {
+    @apply mx-auto max-w-3xl p-4 sm:p-8;
+  }
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .label {
+    @apply mb-1 block font-medium;
+  }
+  .code {
+    @apply bg-sunken overflow-auto rounded-md p-3 font-mono text-xs whitespace-pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .prose-chat {
+    overflow-wrap: anywhere;
+    @apply leading-relaxed;
+  }
+  .prose-chat > * + * {
+    @apply mt-3;
+  }
+  .prose-chat pre {
+    @apply bg-sunken overflow-x-auto rounded-md p-3 text-xs;
+  }
+  .prose-chat ul {
+    @apply list-disc pl-5;
+  }
+  .prose-chat ol {
+    @apply list-decimal pl-5;
+  }
+  .prose-chat :is(h1, h2, h3) {
+    @apply font-semibold;
+  }
+  .prose-chat a {
+    @apply text-brand underline;
+  }
+  .prose-chat :is(td, th) {
+    @apply border-line border px-2 py-1 text-left;
+  }
+}
+
+/* Painel da tarefa entra pela borda de onde ele vem. */
+.drawer[open] {
+  animation: drawer-in 0.2s ease-out;
+}
+.drawer[open]::backdrop {
+  animation: fade-in 0.2s ease-out;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.pulse {
+  animation: pulse-run 1.6s ease-in-out infinite;
+}
+@keyframes pulse-run {
+  50% {
+    opacity: 0.35;
+  }
+}

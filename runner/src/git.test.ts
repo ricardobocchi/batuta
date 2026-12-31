@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { type Changes, type GitCommand, Worktrees } from "./git.ts";
+
+let root: string, origin: string, repo: string, trees: Worktrees;
+const sh = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+const cmd = (op: GitCommand["op"], args: GitCommand["args"] = null, branch = "iapm/1-x"): GitCommand => ({
+  t: "git",
+  id: "1",
+  op,
+  repoPath: repo,
+  branch,
+  base: "main",
+  args,
+});
+const diff = () => trees.execute(repo, cmd("diff")) as Promise<Changes>;
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "iapm-git-")));
+  origin = join(root, "origin.git");
+  repo = join(root, "repo");
+  sh(root, "init", "-q", "--bare", "-b", "main", origin);
+  sh(root, "clone", "-q", origin, repo);
+  sh(repo, "config", "user.name", "Teste");
+  sh(repo, "config", "user.email", "teste@example.com");
+  sh(repo, "checkout", "-q", "-b", "main");
+  writeFileSync(join(repo, "a.txt"), "um\n");
+  writeFileSync(join(repo, ".gitignore"), ".env\n");
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-qm", "inicial");
+  sh(repo, "push", "-q", "origin", "main");
+  trees = new Worktrees(join(root, "trees"));
+});
+afterEach(() => rmSync(root, { recursive: true }));
+
+it("isola tarefas em paralelo e preserva o diretório do usuário", async () => {
+  writeFileSync(join(repo, "a.txt"), "rascunho do usuário\n");
+  const [a, b] = await Promise.all([trees.prepare(repo, "iapm/1-x", "main"), trees.prepare(repo, "iapm/2-y", "main")]);
+  writeFileSync(join(a, "a.txt"), "dois\n");
+  expect(readFileSync(join(b, "a.txt"), "utf8")).toBe("um\n");
+  expect(readFileSync(join(repo, "a.txt"), "utf8")).toBe("rascunho do usuário\n");
+  expect(await trees.prepare(repo, "iapm/1-x", "main")).toBe(a); // retomada mantém o trabalho
+  expect(readFileSync(join(a, "a.txt"), "utf8")).toBe("dois\n");
+});
+
+it("mostra tudo, inclusive arquivos novos, e envia o que foi revisado", async () => {
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  writeFileSync(join(dir, "novo.txt"), "olá\n");
+  writeFileSync(join(dir, ".env"), "SEGREDO=1\n");
+  const before = await diff();
+  expect(before.patch).toContain("+olá");
+  expect(before.patch).not.toContain("SEGREDO");
+  expect(before.unsent).toBe(true);
+  expect(sh(dir, "diff", "--cached", "--name-only")).toBe(""); // não mexeu no índice
+
+  await trees.execute(repo, cmd("push", { message: "Título\n\nRefs #7", tree: before.tree }));
+  expect(sh(origin, "log", "-1", "--format=%B", "iapm/1-x")).toBe("Título\n\nRefs #7");
+  expect(sh(origin, "ls-tree", "--name-only", "iapm/1-x").split("\n")).toEqual([".gitignore", "a.txt", "novo.txt"]);
+  expect((await diff()).unsent).toBe(false);
+});
+
+it("recusa o envio se algo mudou depois da revisão", async () => {
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  writeFileSync(join(dir, "a.txt"), "dois\n");
+  const { tree } = await diff();
+  writeFileSync(join(dir, "a.txt"), "três\n");
+  await expect(trees.execute(repo, cmd("push", { message: "x", tree }))).rejects.toThrow(/mudaram/);
+  expect(sh(origin, "branch", "--list", "iapm/*")).toBe("");
+});
+
+it("não envia sem alterações e não sobrescreve o branch remoto", async () => {
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  await expect(trees.execute(repo, cmd("push", { message: "x", tree: (await diff()).tree }))).rejects.toThrow(/não há/);
+  // Outra pessoa publicou no mesmo branch.
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "alheio");
+  sh(repo, "push", "-q", "origin", "HEAD:refs/heads/iapm/1-x");
+  writeFileSync(join(dir, "a.txt"), "dois\n");
+  await expect(trees.execute(repo, cmd("push", { message: "x", tree: (await diff()).tree }))).rejects.toThrow(
+    /rejected/,
+  );
+});
+
+it("a limpeza preserva trabalho não salvo", async () => {
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  writeFileSync(join(dir, "novo.txt"), "x");
+  await expect(trees.execute(repo, cmd("cleanup"))).rejects.toThrow();
+  expect(existsSync(dir)).toBe(true);
+  rmSync(join(dir, "novo.txt"));
+  await trees.execute(repo, cmd("cleanup"));
+  expect(existsSync(dir)).toBe(false);
+  await trees.execute(repo, cmd("cleanup")); // repetir não é erro
+});

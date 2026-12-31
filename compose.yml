@@ -1,0 +1,29 @@
+name: iapm
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: iapm
+      MYSQL_USER: iapm
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina no .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina no .env}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    ports: ["127.0.0.1:3307:3306"]
+    volumes: ["mysql:/var/lib/mysql"]
+
+  # Só para testes: em memória, descartável e separado dos dados reais.
+  mysql-test:
+    image: mysql:8.4
+    profiles: [test]
+    environment:
+      MYSQL_ROOT_PASSWORD: test
+    command: --skip-log-bin --innodb-flush-log-at-trx-commit=0
+    ports: ["127.0.0.1:3308:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-uroot", "-ptest", "-e", "SELECT 1"]
+      interval: 1s
+      retries: 60
+volumes:
+  mysql:

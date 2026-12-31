@@ -1,0 +1,182 @@
+// Package app contém a API, as regras do quadro e a ponte com os runners.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/recover"
+	"github.com/gofiber/fiber/v3/middleware/static"
+	"github.com/pressly/goose/v3"
+
+	"iapm/internal/db"
+	"iapm/internal/forge"
+	"iapm/internal/webui"
+	"iapm/migrations"
+)
+
+// Forges são os serviços configurados, pelo nome gravado no projeto.
+type Forges map[db.ProjectsForge]*forge.Client
+
+type App struct {
+	sql          *sql.DB
+	q            *db.Queries
+	secureCookie bool
+	bus          *bus
+	hub          *hub
+	forges       Forges
+	sync         *syncer
+	delivering   sync.Map // tarefas com envio em andamento
+}
+
+func New(ctx context.Context, dsn string, secureCookie bool, forges Forges) (*App, error) {
+	conn, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(20)
+	conn.SetConnMaxLifetime(3 * time.Minute)
+	for i := 0; ; i++ { // o MySQL pode estar subindo junto
+		if err = conn.PingContext(ctx); err == nil {
+			break
+		}
+		if i == 30 {
+			return nil, fmt.Errorf("MySQL indisponível: %w", err)
+		}
+		time.Sleep(time.Second)
+	}
+	p, err := goose.NewProvider(goose.DialectMySQL, conn, migrations.FS)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = p.Up(ctx); err != nil {
+		return nil, fmt.Errorf("migrations: %w", err)
+	}
+	return &App{sql: conn, q: db.New(conn), secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, sync: &syncer{status: map[int64]syncStatus{}}}, nil
+}
+
+func (a *App) Close() { a.sql.Close() }
+
+func (a *App) tx(ctx context.Context, fn func(q *db.Queries) error) error {
+	t, err := a.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer t.Rollback()
+	if err := fn(a.q.WithTx(t)); err != nil {
+		return err
+	}
+	return t.Commit()
+}
+
+func bad(msg string) error      { return fiber.NewError(fiber.StatusBadRequest, msg) }
+func conflict(msg string) error { return fiber.NewError(fiber.StatusConflict, msg) }
+
+func errorHandler(c fiber.Ctx, err error) error {
+	var fe *fiber.Error
+	var me *mysql.MySQLError
+	switch {
+	case errors.As(err, &fe):
+	case errors.Is(err, sql.ErrNoRows):
+		fe = fiber.NewError(fiber.StatusNotFound, "não encontrado")
+	case errors.As(err, &me) && me.Number == 1062:
+		fe = fiber.NewError(fiber.StatusConflict, "já existe um registro com esse nome")
+	case errors.As(err, &me) && me.Number == 1452:
+		fe = fiber.NewError(fiber.StatusBadRequest, "referência inexistente")
+	case errors.As(err, &me) && me.Number == 1406:
+		fe = fiber.NewError(fiber.StatusBadRequest, "texto longo demais")
+	default:
+		log.Printf("%s %s: %v", c.Method(), c.Path(), err)
+		fe = fiber.NewError(fiber.StatusInternalServerError, "erro interno")
+	}
+	return c.Status(fe.Code).JSON(fiber.Map{"error": fe.Message})
+}
+
+func body[T any](c fiber.Ctx) (T, error) {
+	var v T
+	if err := json.Unmarshal(c.Body(), &v); err != nil {
+		return v, bad("JSON inválido")
+	}
+	return v, nil
+}
+
+func (a *App) Fiber() *fiber.App {
+	// Immutable: valores do ctx continuam válidos nas goroutines de SSE/WebSocket.
+	f := fiber.New(fiber.Config{ErrorHandler: errorHandler, Immutable: true, BodyLimit: 2 << 20})
+	f.Use(recover.New())
+	f.Use(func(c fiber.Ctx) error {
+		c.Set("X-Frame-Options", "DENY")
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Referrer-Policy", "no-referrer")
+		c.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+		return c.Next()
+	})
+
+	r := f.Group("/api/runner", a.runnerAuth)
+	r.Get("/ws", a.runnerWS())
+	r.Post("/tools/:name", a.runnerTool)
+
+	api := f.Group("/api", csrf)
+	api.Post("/login", loginLimiter(), a.login)
+	u := api.Group("", a.userAuth)
+	u.Post("/logout", a.logout)
+	u.Get("/me", func(c fiber.Ctx) error { return c.JSON(user(c)) })
+	u.Post("/me/password", a.changePassword)
+	u.Get("/stream", a.stream)
+
+	u.Get("/config", func(c fiber.Ctx) error {
+		urls := map[db.ProjectsForge]string{}
+		for name, f := range a.forges {
+			urls[name] = f.URL()
+		}
+		return c.JSON(fiber.Map{"forges": urls})
+	})
+	u.Get("/forges/:name/repos", a.listRepos)
+
+	u.Get("/users", rootOnly, a.listUsers)
+	u.Post("/users", rootOnly, a.createUser)
+	u.Patch("/users/:id", rootOnly, a.patchUser)
+	u.Get("/runners", a.listRunners)
+	u.Post("/runners", rootOnly, a.createRunner)
+	u.Delete("/runners/:id", rootOnly, a.revokeRunner)
+
+	u.Get("/projects", a.listProjects)
+	u.Post("/projects", a.saveProject)
+	u.Put("/projects/:id", a.saveProject)
+	u.Post("/projects/:id/sync", a.syncNow)
+
+	u.Get("/items", a.listItems)
+	u.Post("/items", a.createItem)
+	u.Get("/items/:id", a.getItem)
+	u.Patch("/items/:id", a.patchItem)
+	u.Get("/items/:id/messages", a.listMessages)
+	u.Post("/items/:id/messages", a.sendMessage)
+	u.Post("/items/:id/stop", a.stopRun)
+	u.Post("/items/:id/flow", a.startFlow)
+	u.Post("/items/:id/flow/resume", a.resumeFlow)
+	u.Post("/items/:id/flow/cancel", a.cancelFlow)
+	u.Get("/items/:id/changes", a.getChanges)
+	u.Post("/items/:id/deliver", a.deliver)
+	u.Get("/events", a.listEvents)
+
+	u.Get("/requests", a.listRequests)
+	u.Post("/requests/:id/answer", a.answerRequest)
+	api.Use(func(c fiber.Ctx) error { return fiber.ErrNotFound })
+
+	f.Use(static.New("", static.Config{FS: webui.FS()}))
+	f.Use(func(c fiber.Ctx) error { // rotas do SPA
+		if c.Method() != fiber.MethodGet {
+			return fiber.ErrNotFound
+		}
+		return c.SendFile("index.html", fiber.SendFile{FS: webui.FS()})
+	})
+	return f
+}

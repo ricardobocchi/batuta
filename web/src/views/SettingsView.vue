@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { useQueryClient } from "@tanstack/vue-query";
+import { computed } from "vue";
+import PasswordSettings from "../components/PasswordSettings.vue";
+import RunnerSettings from "../components/RunnerSettings.vue";
+import UserSettings from "../components/UserSettings.vue";
+import { logout as endSession } from "../lib/session";
+import { theme, toggleTheme } from "../lib/theme";
+import { useMe } from "../lib/queries";
+
+const qc = useQueryClient();
+const logout = () => endSession(qc);
+const { data: me } = useMe();
+const isRoot = computed(() => me.value?.role === "root");
+</script>
+
+<template>
+  <div class="page space-y-10">
+    <h1 class="page-title">Ajustes</h1>
+    <RunnerSettings :is-root="isRoot" />
+    <UserSettings v-if="isRoot" />
+    <PasswordSettings />
+    <section class="space-y-4">
+      <h2 class="font-semibold">Aparência</h2>
+      <button class="btn" @click="toggleTheme">{{ theme === "dark" ? "Usar tema claro" : "Usar tema escuro" }}</button>
+    </section>
+    <button class="btn md:hidden" @click="logout">Sair</button>
+  </div>
+</template>

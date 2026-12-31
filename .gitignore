@@ -1,0 +1,6 @@
+.env
+node_modules/
+/bin/
+runner/dist/
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
