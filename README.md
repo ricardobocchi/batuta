@@ -38,3 +38,7 @@ A senha do `root` e a conexão do runner estão em [Primeiro acesso](docs/instal
 
 Para acrescentar outra IA, implemente `Adapter` (`runner/src/protocol.ts`) e registre-o em `runner/src/main.ts`.
 O assistente usa `AssistantAdapter`, no mesmo arquivo.
+
+## Licença
+
+[MIT](LICENSE)
