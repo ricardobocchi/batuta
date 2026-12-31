@@ -63,6 +63,9 @@ func (a *App) saveProject(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"id": id})
 }
 
+// imagePattern não deixa a imagem começar com "-", que o Docker leria como opção.
+var imagePattern = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/@-]{0,254}$`)
+
 // checkProjectFields valida e normaliza o que não depende do banco.
 func checkProjectFields(in *db.UpdateProjectParams) error {
 	in.Name = strings.TrimSpace(in.Name)
@@ -89,6 +92,15 @@ func checkProjectFields(in *db.UpdateProjectParams) error {
 	if linked && in.BaseBranch == "" {
 		return bad("informe o branch base, que recebe os PRs")
 	}
+	if in.Sandbox && in.BaseBranch == "" {
+		return bad("o isolamento em container exige um branch base")
+	}
+	if in.SandboxImage != "" && !imagePattern.MatchString(in.SandboxImage) {
+		return bad("nome de imagem inválido")
+	}
+	if !in.Sandbox { // sem container, aprovar tudo sozinho atingiria a máquina
+		in.SandboxAutoApprove = false
+	}
 	return nil
 }
 
@@ -98,7 +110,7 @@ func (a *App) storeProject(ctx context.Context, who actor, in db.UpdateProjectPa
 	}
 	err := a.tx(ctx, func(q *db.Queries) error {
 		if in.ID == 0 {
-			id, err := q.CreateProject(ctx, db.CreateProjectParams{Name: in.Name, Description: in.Description, RepoPath: in.RepoPath, RunnerID: in.RunnerID, Forge: in.Forge, Repo: in.Repo, BaseBranch: in.BaseBranch, ImportIssues: in.ImportIssues, TestCommand: in.TestCommand, SetupCommand: in.SetupCommand})
+			id, err := q.CreateProject(ctx, db.CreateProjectParams{Name: in.Name, Description: in.Description, RepoPath: in.RepoPath, RunnerID: in.RunnerID, Forge: in.Forge, Repo: in.Repo, BaseBranch: in.BaseBranch, ImportIssues: in.ImportIssues, TestCommand: in.TestCommand, SetupCommand: in.SetupCommand, Sandbox: in.Sandbox, SandboxImage: in.SandboxImage, SandboxAutoApprove: in.SandboxAutoApprove})
 			if err != nil {
 				return err
 			}

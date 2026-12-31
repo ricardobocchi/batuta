@@ -6,8 +6,13 @@ import {
   type PermissionResult,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
-import { credentialError, profileEnv } from "./env.ts";
+import { credentialError, credentials, profileEnv } from "./env.ts";
 import type { Adapter, Conversation, RunContext, RunResult } from "./protocol.ts";
 import { blockedTools, instructions, isPreapproved, mustReport } from "./roles.ts";
 
@@ -94,6 +99,14 @@ function boardServer(ctx: RunContext) {
   });
 }
 
+/** Uma sessão gravada fora do container não existe dentro dele, e vice-versa. Sem ela, a conversa recomeça. */
+function resumable(session: string, home?: string): boolean {
+  if (!session) return false;
+  const base = home ? join(home, ".claude") : process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  const projects = join(base, "projects");
+  return existsSync(projects) && readdirSync(projects).some((p) => existsSync(join(projects, p, `${session}.jsonl`)));
+}
+
 const userMessage = (text: string, uuid?: string): SDKUserMessage => ({
   type: "user",
   message: { role: "user", content: text },
@@ -107,13 +120,17 @@ export async function converse(
   options: Options,
   shows: (toolName: string) => boolean,
 ): Promise<RunResult> {
-  const { cmd } = ctx;
+  const { cmd, sandbox } = ctx;
   const abortController = new AbortController();
   const abort = () => abortController.abort();
   ctx.signal.addEventListener("abort", abort, { once: true });
   let sessionId = "";
   const unread = new Set<string>();
   const stderr: string[] = [];
+  const note = (s: string) => {
+    stderr.push(s);
+    if (stderr.length > 20) stderr.shift();
+  };
 
   const stream = query({
     prompt: (async function* () {
@@ -127,13 +144,19 @@ export async function converse(
     options: {
       ...options,
       cwd: cmd.cwd,
-      env: profileEnv(cmd.profile, process.env),
+      env: sandbox ? credentials(cmd.profile, process.env, true) : profileEnv(cmd.profile, process.env),
       abortController,
-      ...(cmd.resume ? { resume: cmd.resume } : {}),
-      stderr: (s) => {
-        stderr.push(s);
-        if (stderr.length > 20) stderr.shift();
-      },
+      ...(resumable(cmd.resume, sandbox?.home) ? { resume: cmd.resume } : {}),
+      ...(sandbox
+        ? {
+            spawnClaudeCodeProcess: ({ command, args, env }) => {
+              const child = sandbox.claude(command, args, env);
+              child.stderr!.on("data", (d: Buffer) => note(d.toString()));
+              return child as ChildProcess & { stdin: Writable; stdout: Readable };
+            },
+          }
+        : {}),
+      stderr: note,
     },
   });
 
@@ -225,6 +248,7 @@ export const claude: Adapter = (ctx) => {
         const a = await ctx.ask("question", { questions: input.questions });
         return { behavior: "allow", updatedInput: { questions: input.questions, answers: a.answers ?? {} } };
       }
+      if (cmd.sandbox?.autoApprove) return { behavior: "allow", updatedInput: input };
       const canAlways = !!opts.suggestions?.length && !opts.suppressAlwaysAllowRule;
       const a = await ctx.ask("permission", {
         tool: toolName,

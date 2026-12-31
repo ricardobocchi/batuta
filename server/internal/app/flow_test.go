@@ -190,3 +190,34 @@ func TestWhatTheUserSaysReachesLaterStages(t *testing.T) {
 		t.Fatalf("o revisor não soube do combinado: %s", p)
 	}
 }
+
+func TestSandboxSettingsReachTheRunner(t *testing.T) {
+	t.Parallel()
+	e, _, r, _ := forgeEnv(t)
+	project := func(over map[string]any) map[string]any {
+		p := map[string]any{"name": "Loja", "repoPath": "/repo", "runnerId": 1, "forge": "forgejo", "repo": "acme/loja", "baseBranch": "main"}
+		for k, v := range over {
+			p[k] = v
+		}
+		return p
+	}
+	e.do("POST", "/api/projects", map[string]any{"name": "Sem branch", "sandbox": true}, 400)
+	e.do("PUT", "/api/projects/1", project(map[string]any{"sandbox": true, "sandboxImage": "--privileged"}), 400)
+
+	r.connect(nil, nil)
+	e.do("PUT", "/api/projects/1", project(map[string]any{"sandboxAutoApprove": true}), 200)
+	if p := e.list("/api/projects")[0]; p["sandboxAutoApprove"] != false {
+		t.Fatal("aprovar tudo só pode valer dentro do container")
+	}
+	e.do("POST", fmt.Sprintf("/api/items/%d/messages", e.item(1, "Fora")), chat("oi"), 202)
+	if run := r.expect("run"); run["sandbox"] != nil {
+		t.Fatalf("sem isolamento, nada a enviar: %v", run["sandbox"])
+	}
+
+	e.do("PUT", "/api/projects/1", project(map[string]any{"sandbox": true, "sandboxImage": "acme/java:21", "sandboxAutoApprove": true}), 200)
+	e.do("POST", fmt.Sprintf("/api/items/%d/messages", e.item(1, "Dentro")), chat("oi"), 202)
+	box, _ := r.expect("run")["sandbox"].(map[string]any)
+	if box["image"] != "acme/java:21" || box["autoApprove"] != true {
+		t.Fatalf("configuração do container não chegou: %v", box)
+	}
+}

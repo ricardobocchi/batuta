@@ -30,7 +30,8 @@ export const FORGE: Record<Forge, string> = { forgejo: "Forgejo", github: "GitHu
 export const PR_STATE = { none: "", open: "aberto", closed: "fechado sem merge", merged: "integrado" };
 
 const PROFILE: Record<string, string> = { "claude-account": "Claude (minha conta)", "claude-api": "Claude (API)" };
-export const profileName = (p: string) => PROFILE[p] ?? p;
+export const profileName = (p: string) =>
+  PROFILE[p] ?? p.replace(/^litellm\/(.+)$/, "$1 (LiteLLM)").replace(/^claude-account\/(.+)$/, "Claude ($1)");
 
 /** "agente (claude-api)" -> "agente, Claude (API)" */
 export const actorName = (a: string) =>

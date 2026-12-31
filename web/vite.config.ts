@@ -6,5 +6,6 @@ export default defineConfig({
   plugins: [vue(), tailwindcss()],
   // O build vai para dentro do servidor, que o embute no binário.
   build: { outDir: "../server/internal/webui/dist", emptyOutDir: true },
-  server: { proxy: { "/api": "http://127.0.0.1:8090" } },
+  // A documentação fica em docs/, fora da pasta do front.
+  server: { fs: { allow: [".."] }, proxy: { "/api": "http://127.0.0.1:8090" } },
 });

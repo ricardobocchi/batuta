@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { Bot, FolderGit2, History, Inbox, LogOut, Moon, Settings, SquareKanban, Sun } from "@lucide/vue";
+import {
+  Bot,
+  CircleQuestionMark,
+  FolderGit2,
+  History,
+  Inbox,
+  LogOut,
+  Moon,
+  Settings,
+  SquareKanban,
+  Sun,
+} from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -44,6 +55,7 @@ const links = [
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/projetos", label: "Projetos", icon: FolderGit2 },
   { to: "/ajustes", label: "Ajustes", icon: Settings },
+  { to: "/ajuda", label: "Ajuda", icon: CircleQuestionMark },
 ];
 
 const logout = () => endSession(qc);
@@ -63,6 +75,9 @@ const logout = () => endSession(qc);
           :key="l.to"
           :to="l.to"
           class="text-soft hover:text-ink relative flex flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs transition-colors md:flex-none md:flex-row md:gap-3 md:px-3 md:text-sm"
+          :class="
+            l.to === '/ajuda' && ['max-md:hidden', route.path.startsWith('/ajuda') && 'text-ink! bg-raised font-medium']
+          "
           exact-active-class="text-ink! md:bg-raised font-medium"
         >
           <component :is="l.icon" class="size-5 md:size-4" aria-hidden="true" />

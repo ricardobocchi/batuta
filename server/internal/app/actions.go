@@ -240,18 +240,21 @@ func runClone(a *App, ctx context.Context, turn db.AssistantTurn, _ actor, in cl
 // --- Criar ou alterar projeto
 
 type projectArgs struct {
-	ProjectID    int64             `json:"projectId,omitempty"`
-	Name         *string           `json:"name,omitempty"`
-	Description  *string           `json:"description,omitempty"`
-	RunnerID     *int64            `json:"runnerId,omitempty"`
-	RepoPath     *string           `json:"repoPath,omitempty"`
-	Forge        *db.ProjectsForge `json:"forge,omitempty"`
-	Repo         *string           `json:"repo,omitempty"`
-	BaseBranch   *string           `json:"baseBranch,omitempty"`
-	ImportIssues *bool             `json:"importIssues,omitempty"`
-	SetupCommand *string           `json:"setupCommand,omitempty"`
-	TestCommand  *string           `json:"testCommand,omitempty"`
-	Archived     *bool             `json:"archived,omitempty"`
+	ProjectID          int64             `json:"projectId,omitempty"`
+	Name               *string           `json:"name,omitempty"`
+	Description        *string           `json:"description,omitempty"`
+	RunnerID           *int64            `json:"runnerId,omitempty"`
+	RepoPath           *string           `json:"repoPath,omitempty"`
+	Forge              *db.ProjectsForge `json:"forge,omitempty"`
+	Repo               *string           `json:"repo,omitempty"`
+	BaseBranch         *string           `json:"baseBranch,omitempty"`
+	ImportIssues       *bool             `json:"importIssues,omitempty"`
+	SetupCommand       *string           `json:"setupCommand,omitempty"`
+	TestCommand        *string           `json:"testCommand,omitempty"`
+	Archived           *bool             `json:"archived,omitempty"`
+	Sandbox            *bool             `json:"sandbox,omitempty"`
+	SandboxImage       *string           `json:"sandboxImage,omitempty"`
+	SandboxAutoApprove *bool             `json:"sandboxAutoApprove,omitempty"`
 }
 
 func set[T any](dst *T, v *T) {
@@ -268,7 +271,7 @@ func (in projectArgs) merge(ctx context.Context, q *db.Queries) (db.UpdateProjec
 		if err != nil {
 			return p, bad("projeto inexistente")
 		}
-		p = db.UpdateProjectParams{ID: old.ID, Name: old.Name, Description: old.Description, RepoPath: old.RepoPath, RunnerID: old.RunnerID, Archived: old.Archived, Forge: old.Forge, Repo: old.Repo, BaseBranch: old.BaseBranch, ImportIssues: old.ImportIssues, TestCommand: old.TestCommand, SetupCommand: old.SetupCommand}
+		p = db.UpdateProjectParams{ID: old.ID, Name: old.Name, Description: old.Description, RepoPath: old.RepoPath, RunnerID: old.RunnerID, Archived: old.Archived, Forge: old.Forge, Repo: old.Repo, BaseBranch: old.BaseBranch, ImportIssues: old.ImportIssues, TestCommand: old.TestCommand, SetupCommand: old.SetupCommand, Sandbox: old.Sandbox, SandboxImage: old.SandboxImage, SandboxAutoApprove: old.SandboxAutoApprove}
 	}
 	set(&p.Name, in.Name)
 	set(&p.Description, in.Description)
@@ -280,6 +283,9 @@ func (in projectArgs) merge(ctx context.Context, q *db.Queries) (db.UpdateProjec
 	set(&p.TestCommand, in.TestCommand)
 	set(&p.SetupCommand, in.SetupCommand)
 	set(&p.Archived, in.Archived)
+	set(&p.Sandbox, in.Sandbox)
+	set(&p.SandboxImage, in.SandboxImage)
+	set(&p.SandboxAutoApprove, in.SandboxAutoApprove)
 	if in.RunnerID != nil {
 		p.RunnerID = in.RunnerID
 	}

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { createHash } from "node:crypto";
 
 const MAX_PATCH = 400_000;
@@ -42,7 +42,12 @@ export function git(cwd: string, args: string[], env: Record<string, string> = {
       },
       (err, stdout, stderr) =>
         err
-          ? reject(new Error(`git ${args[0]}: ${stderr.trim().slice(-1500) || err.message}`, { cause: err }))
+          ? reject(
+              new Error(
+                `git ${args.find((a) => !a.startsWith("-") && !a.includes("=")) ?? ""}: ${stderr.trim().slice(-1500) || err.message}`,
+                { cause: err },
+              ),
+            )
           : resolve(stdout.trim()),
     );
   });
@@ -54,6 +59,29 @@ const succeeds = (cwd: string, args: string[]) =>
     () => false,
   );
 
+/**
+ * O git entra em repositórios aninhados e obedece à configuração deles, que pode mandar executar programas.
+ * Um agente isolado não pode deixar um desses para o git do usuário encontrar.
+ */
+async function rejectNestedRepos(dir: string): Promise<void> {
+  const found = await new Promise<string>((resolve, reject) =>
+    execFile(
+      "find",
+      [dir, "-mindepth", "2", "-iname", ".git", "-prune", "-print0"],
+      { maxBuffer: 16 << 20 },
+      (e, out) =>
+        e ? reject(new Error(`não foi possível conferir o diretório da tarefa: ${e.message}`)) : resolve(out),
+    ),
+  );
+  for (const path of found.split("\0").filter(Boolean)) {
+    // Ignorado, o git nem entra nele; é o caso de dependências instaladas a partir do código-fonte.
+    if (!(await succeeds(dir, ["check-ignore", "--quiet", "--", dirname(path)])))
+      throw new Error(
+        `há um repositório git dentro do diretório da tarefa: ${relative(dir, path)}. Peça ao agente para removê-lo.`,
+      );
+  }
+}
+
 /** Clona em um diretório que ainda não existe. */
 export async function clone(url: string, dir: string): Promise<null> {
   mkdirSync(dirname(dir), { recursive: true });
@@ -64,10 +92,17 @@ export async function clone(url: string, dir: string): Promise<null> {
 /** Operações de git do projeto. Cada tarefa tem o próprio branch e o próprio diretório de trabalho. */
 export class Worktrees {
   private root: string;
+  private homes: string;
   private locks = new Map<string, Promise<unknown>>();
 
-  constructor(root: string) {
+  constructor(root: string, homes = `${root}-homes`) {
     this.root = root;
+    this.homes = homes;
+  }
+
+  /** Pasta pessoal do agente isolado. Ela existir marca o diretório como escrito por um container. */
+  home(dir: string): string {
+    return join(this.homes, relative(this.root, dir));
   }
 
   /** Um diretório por repositório e branch, fora do repositório para não aparecer no status dele. */
@@ -98,14 +133,19 @@ export class Worktrees {
       if (cmd.op === "cleanup") return null;
       throw new Error("o diretório de trabalho desta tarefa não existe neste runner");
     }
+    const isolated = existsSync(this.home(dir));
+    if (isolated) await rejectNestedRepos(dir);
     switch (cmd.op) {
       case "diff":
         return this.changes(dir, cmd);
       case "push":
-        return this.exclusive(repo, () => this.push(dir, cmd));
+        return this.exclusive(repo, () => this.push(dir, cmd, isolated));
       case "cleanup":
         // Sem --force: o git recusa se houver algo não salvo.
-        return this.exclusive(repo, () => git(repo, ["worktree", "remove", dir]).then(() => null));
+        await this.exclusive(repo, () => git(repo, ["worktree", "remove", dir]));
+        rmSync(this.home(dir), { recursive: true, force: true });
+        rmSync(`${this.home(dir)}.gitconfig`, { force: true });
+        return null;
       default:
         throw new Error(`operação desconhecida: ${String(cmd.op)}`);
     }
@@ -148,7 +188,9 @@ export class Worktrees {
     }
   }
 
-  private async push(dir: string, { branch, base, args }: GitCommand): Promise<null> {
+  private async push(dir: string, { branch, base, args }: GitCommand, isolated: boolean): Promise<null> {
+    // Hooks como os do husky ficam no diretório da tarefa: o agente isolado os escreveria para rodar fora do container.
+    const safe = isolated ? ["-c", "core.hooksPath=/dev/null"] : [];
     if ((await this.snapshot(dir)) !== args?.tree) {
       throw new Error("as alterações mudaram depois da sua revisão. Confira de novo antes de enviar.");
     }
@@ -157,13 +199,13 @@ export class Worktrees {
     }
     if (await git(dir, ["status", "--porcelain"])) {
       await git(dir, ["add", "-A"]);
-      await git(dir, ["commit", "-m", args.message ?? branch]);
+      await git(dir, [...safe, "commit", "-m", args.message ?? branch]);
     }
     if ((await git(dir, ["rev-list", "--count", `origin/${base}..HEAD`])) === "0") {
       throw new Error("não há alterações para enviar");
     }
     // Nunca força: se o branch remoto andou, o usuário precisa saber.
-    await git(dir, ["push", "origin", `refs/heads/${branch}:refs/heads/${branch}`]);
+    await git(dir, [...safe, "push", "origin", `refs/heads/${branch}:refs/heads/${branch}`]);
     return null;
   }
 

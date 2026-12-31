@@ -236,9 +236,14 @@ func (a *App) launch(ctx context.Context, l launch) (db.Run, error) {
 	if run.SdkSessionID != nil {
 		resume = *run.SdkSessionID
 	}
+	var sandbox any
+	if pr.Sandbox {
+		sandbox = fiber.Map{"image": pr.SandboxImage, "autoApprove": pr.SandboxAutoApprove}
+	}
 	err = rc.send(fiber.Map{
 		"t": "run", "runId": run.ID, "role": run.Role, "prompt": l.prompt, "profile": run.Profile, "resume": resume,
 		"cwd": pr.RepoPath, "branch": branch, "base": pr.BaseBranch, "testCommand": pr.TestCommand, "setupCommand": pr.SetupCommand,
+		"sandbox":     sandbox,
 		"acceptEdits": l.flow != nil && l.flow.AcceptEdits && run.Role == db.RunsRoleDevelop,
 		"item":        fiber.Map{"id": it.ID, "title": it.Title, "description": it.Description, "type": it.Type}, "project": pr.Name,
 	})

@@ -9,6 +9,7 @@ Antes de começar, siga a [instalação](instalacao.md) até o runner aparecer c
 - [Conversar com um agente](#conversar-com-um-agente)
 - [Fluxo de agentes](#fluxo-de-agentes)
 - [Revisar e enviar](#revisar-e-enviar)
+- [Isolamento em Docker](#isolamento-em-docker)
 - [Pendências e avisos](#pendências-e-avisos)
 - [Histórico e decisões](#histórico-e-decisões)
 - [Usuários e runners](#usuários-e-runners)
@@ -63,6 +64,7 @@ Em **Projetos > Novo projeto**:
 | Branch base | De onde saem os branches das tarefas e para onde vão os PRs |
 | Preparar o diretório da tarefa | Comando que roda uma vez em cada diretório novo |
 | Comando de teste | Usado pelo fluxo de agentes |
+| Isolar os agentes em um container Docker | Recomendado. Veja [Isolamento em Docker](#isolamento-em-docker) |
 
 **Com branch base**, cada tarefa ganha branch e diretório próprios. Vários agentes trabalham ao mesmo tempo e a sua pasta
 não é tocada. É o modo recomendado, e o fluxo e o envio de PRs dependem dele.
@@ -97,7 +99,7 @@ Tarefas ligadas a issues são concluídas quando a issue fecha. Os agentes nunca
 ## Conversar com um agente
 
 Abra a tarefa, escreva o que fazer e envie com `Ctrl+Enter`. O agente já conhece o título e a descrição. Escolha a IA ao
-lado do botão de enviar.
+lado do botão de enviar: suas contas do Claude, a API ou os modelos do LiteLLM.
 
 Durante o trabalho, ele pode:
 
@@ -162,6 +164,35 @@ Depois do envio:
 
 A sincronização roda a cada minuto. **Projetos > Sincronizar** faz na hora.
 
+## Isolamento em Docker
+
+Ligue em **Projetos > Editar**. Exige branch base e a [preparação da instalação](instalacao.md#isolar-os-agentes-em-docker).
+
+| O agente isolado | |
+|---|---|
+| Lê e escreve | O diretório da tarefa e uma pasta pessoal só dele |
+| Só lê | O histórico do git do projeto e o seu `~/.claude/CLAUDE.md` |
+| Não alcança | Suas chaves SSH, o token do runner, seus outros projetos, o Docker e o resto do disco |
+| Usa a rede | Internet e rede local, para instalar dependências e falar com a IA |
+
+O commit e o push continuam fora do container, feitos pelo sistema depois da sua revisão. Hooks de git do projeto não
+rodam nesse envio, porque o agente poderia alterá-los.
+
+**Rodar comandos no container sem pedir permissão** deixa o agente trabalhar sem interrupções. Perguntas e a aprovação do
+plano continuam chegando a você.
+
+O que muda no dia a dia:
+
+- Enquanto o agente trabalha, a aba **Alterações** não abre.
+- O comando de preparação também roda no container. Lá, `$IAPM_REPO` é só para leitura.
+- O agente não tem Docker. Testes que sobem containers, como um banco, não funcionam nesse modo.
+- Projetos com submódulos do git não são suportados.
+- Ligar ou desligar o isolamento em uma tarefa em andamento começa uma sessão nova, e o agente esquece a conversa.
+
+O isolamento reduz muito o estrago de um erro, mas não é absoluto. O agente tem internet e recebe a credencial da IA que
+está usando, então um conteúdo malicioso ainda poderia tentar enviar o código ou essa credencial para fora. E o código que
+ele escreve roda na sua máquina quando você o executa: revise antes.
+
 ## Pendências e avisos
 
 **Pendências** reúne tudo o que espera você, de todos os projetos: propostas do assistente, planos, perguntas,
@@ -187,10 +218,10 @@ token dele.
 ## Segurança
 
 - **Quem entra no painel consegue executar código na máquina do runner.** Dê acesso só a quem você daria um terminal.
-- **Os agentes não estão isolados.** Eles começam dentro de `IAPM_ROOTS`, mas os comandos rodam com o seu usuário. A
-  proteção é a sua aprovação: leia o comando antes de permitir.
+- **Sem o [isolamento](#isolamento-em-docker), os comandos dos agentes rodam com o seu usuário.** A proteção é a sua
+  aprovação: leia o comando antes de permitir.
 - Valem as permissões do seu Claude Code, em `~/.claude` e no `.claude` do projeto. O que já está liberado lá não gera
-  pergunta. Isso não se aplica ao assistente, que ignora essas configurações.
+  pergunta. O assistente ignora essas configurações, e as tarefas isoladas ignoram as de `~/.claude`.
 - **Issues e comentários são escritos por terceiros.** Os agentes são instruídos a tratá-los como dados, mas isso não é
   garantia. Desconfie de um pedido de permissão que não combina com a tarefa.
 - Mantenha o painel em `127.0.0.1` ou atrás de uma VPN. Para usar HTTPS, coloque um proxy na frente e defina

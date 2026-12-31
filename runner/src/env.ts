@@ -12,27 +12,65 @@ export function cleanEnv(base: NodeJS.ProcessEnv): Record<string, string> {
   return env;
 }
 
+/** Contas com nome: IAPM_CLAUDE_TOKEN_EMPRESA vira o perfil "claude-account/empresa". */
+const ACCOUNT = "claude-account/";
+const ACCOUNT_TOKEN = "IAPM_CLAUDE_TOKEN_";
+export const namedAccounts = (base: NodeJS.ProcessEnv): string[] =>
+  Object.keys(base)
+    .filter((k) => k.startsWith(ACCOUNT_TOKEN) && k.length > ACCOUNT_TOKEN.length && base[k])
+    .map((k) => ACCOUNT + k.slice(ACCOUNT_TOKEN.length).toLowerCase())
+    .sort();
+
+/** Os modelos do LiteLLM viram perfis com este prefixo. */
+export const LITELLM = "litellm/";
+
 /**
- * Cada perfil recebe só a própria credencial. No perfil "account" nenhuma chave chega ao
- * agente, então ele usa o login do Claude Code; a troca de conta para API nunca é automática.
+ * Só a credencial do perfil. No perfil "account" nenhuma chave de API chega ao agente, então ele usa
+ * a sua conta; a troca de conta para API nunca é automática.
  */
-export function profileEnv(profile: string, base: NodeJS.ProcessEnv): Record<string, string> {
-  const env = cleanEnv(base);
-  if (profile === "claude-api") {
-    const key = base.IAPM_ANTHROPIC_API_KEY;
-    if (!key) throw new Error("IAPM_ANTHROPIC_API_KEY não está definida no runner");
-    env.ANTHROPIC_API_KEY = key;
-  } else {
-    const token = base.IAPM_CLAUDE_OAUTH_TOKEN; // opcional, gerado com `claude setup-token`
-    if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+export function credentials(profile: string, base: NodeJS.ProcessEnv, sandboxed = false): Record<string, string> {
+  const need = (name: string) => {
+    const v = base[name];
+    if (!v) throw new Error(`${name} não está definida no runner`);
+    return v;
+  };
+  if (profile === "claude-api") return { ANTHROPIC_API_KEY: need("IAPM_ANTHROPIC_API_KEY") };
+  if (profile.startsWith(LITELLM)) {
+    const model = profile.slice(LITELLM.length);
+    const url = need("IAPM_LITELLM_URL");
+    return {
+      // De dentro do container, 127.0.0.1 é o próprio container.
+      ANTHROPIC_BASE_URL: sandboxed ? base.IAPM_LITELLM_SANDBOX_URL || "http://litellm:4000" : url,
+      ANTHROPIC_AUTH_TOKEN: need("IAPM_LITELLM_KEY"),
+      // O Claude Code usa modelos auxiliares; sem isto, pediria um Claude ao LiteLLM.
+      ANTHROPIC_MODEL: model,
+      ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+      CLAUDE_CODE_SUBAGENT_MODEL: model,
+      CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
+    };
   }
-  return env;
+  if (profile.startsWith(ACCOUNT))
+    return { CLAUDE_CODE_OAUTH_TOKEN: need(ACCOUNT_TOKEN + profile.slice(ACCOUNT.length).toUpperCase()) };
+  const token = base.IAPM_CLAUDE_OAUTH_TOKEN;
+  if (token) return { CLAUDE_CODE_OAUTH_TOKEN: token };
+  if (sandboxed)
+    throw new Error(
+      "para usar a sua conta em uma tarefa isolada, gere um token com `claude setup-token` e defina IAPM_CLAUDE_OAUTH_TOKEN em runner/.env",
+    );
+  return {}; // o login do Claude Code desta máquina
 }
+
+export const profileEnv = (profile: string, base: NodeJS.ProcessEnv): Record<string, string> => ({
+  ...cleanEnv(base),
+  ...credentials(profile, base),
+});
 
 /** Confere a origem da credencial informada pelo próprio Claude Code. Devolve o erro, se houver. */
 export function credentialError(profile: string, apiKeySource: string | undefined): string | undefined {
   const account = apiKeySource === undefined || apiKeySource === "none" || apiKeySource === "oauth";
-  if (profile === "claude-account" && !account) {
+  if ((profile === "claude-account" || profile.startsWith(ACCOUNT)) && !account) {
     return `O perfil de conta encontrou uma chave de API (${apiKeySource}) na configuração do Claude Code. Execução interrompida para não gerar cobrança por uso.`;
   }
   if (profile === "claude-api" && account) {

@@ -35,6 +35,9 @@ const FIELD: Record<string, string> = {
   importIssues: "Importar issues",
   setupCommand: "Comando de preparação",
   testCommand: "Comando de teste",
+  sandbox: "Isolar em container",
+  sandboxImage: "Imagem do container",
+  sandboxAutoApprove: "Aprovar comandos no container",
   archived: "Arquivado",
   taskId: "Tarefa",
   title: "Título",
@@ -59,5 +62,7 @@ export const actionFields = (a: AssistantAction) =>
 export const actionWarnings = (a: AssistantAction): string[] => [
   ...(a.kind === "create_repository" && a.args.private === false ? ["O repositório será público."] : []),
   ...(COMMANDS.some((k) => a.args[k]) ? ["Os comandos vão rodar na máquina do runner sem pedir permissão."] : []),
+  ...(a.args.sandbox === false ? ["Os agentes vão rodar direto na máquina do runner, com o seu usuário."] : []),
+  ...(a.args.sandboxAutoApprove ? ["Os agentes não vão pedir permissão para rodar comandos no container."] : []),
   ...(a.args.acceptEdits ? ["O desenvolvedor vai editar arquivos sem perguntar."] : []),
 ];

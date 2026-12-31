@@ -1,5 +1,6 @@
 import type { GitCommand } from "./git.ts";
 import type { Inbox } from "./inbox.ts";
+import type { Sandbox } from "./sandbox.ts";
 import type { Role } from "./roles.ts";
 
 export type RunCommand = {
@@ -18,6 +19,8 @@ export type RunCommand = {
   testCommand: string;
   /** O usuário liberou edições dentro do diretório da tarefa. */
   acceptEdits: boolean;
+  /** Presente: a tarefa roda em container. Imagem vazia usa a padrão. */
+  sandbox: { image: string; autoApprove: boolean } | null;
   item: { id: number; title: string; description: string; type: string };
   project: string;
 };
@@ -63,6 +66,8 @@ export type Conversation = {
   signal: AbortSignal;
   /** Mensagens do usuário durante o trabalho. Quem lê deve fechar ao terminar. */
   inbox: Inbox;
+  /** Presente: o Claude Code roda dentro dele. */
+  sandbox?: Sandbox;
   emit(msg: ToServer): void;
 };
 

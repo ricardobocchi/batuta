@@ -1,0 +1,24 @@
+name: iapm-litellm
+services:
+  litellm:
+    # Fixada pelo conteúdo, não só pelo nome: em 21/10/2026 a versão 1.107.0 e as tags móveis (latest, main-stable)
+    # foram trocadas por imagens maliciosas. Ao atualizar, use uma versão publicada há alguns dias e o digest dela.
+    image: litellm/litellm:v1.108.35@sha256:131a01b2ca3ae85d279c5d99b5e97de4aceaee3167d15de8fd344baef80d3556
+    restart: unless-stopped
+    command: --config /app/config.yaml --port 4000
+    env_file: .env
+    volumes: ["./config.yaml:/app/config.yaml:ro"]
+    # O runner usa 127.0.0.1:4000; os agentes isolados usam http://litellm:4000, pela rede iapm-agents.
+    ports: ["127.0.0.1:4000:4000"]
+    networks: [agents]
+    security_opt: [no-new-privileges]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/liveliness')"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+networks:
+  agents:
+    name: iapm-agents
+    external: true

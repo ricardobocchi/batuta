@@ -13,7 +13,7 @@ import (
 )
 
 const activeRunInProject = `-- name: ActiveRunInProject :one
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE project_id = ? AND state = 'running' LIMIT 1
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE project_id = ? AND state = 'running' LIMIT 1
 `
 
 func (q *Queries) ActiveRunInProject(ctx context.Context, projectID int64) (Run, error) {
@@ -24,7 +24,6 @@ func (q *Queries) ActiveRunInProject(ctx context.Context, projectID int64) (Run,
 		&i.ItemID,
 		&i.ProjectID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.CostUsd,
@@ -35,12 +34,13 @@ func (q *Queries) ActiveRunInProject(ctx context.Context, projectID int64) (Run,
 		&i.Role,
 		&i.Verdict,
 		&i.Report,
+		&i.Profile,
 	)
 	return i, err
 }
 
 const activeRunOnItem = `-- name: ActiveRunOnItem :one
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE item_id = ? AND state = 'running' LIMIT 1
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE item_id = ? AND state = 'running' LIMIT 1
 `
 
 func (q *Queries) ActiveRunOnItem(ctx context.Context, itemID int64) (Run, error) {
@@ -51,7 +51,6 @@ func (q *Queries) ActiveRunOnItem(ctx context.Context, itemID int64) (Run, error
 		&i.ItemID,
 		&i.ProjectID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.CostUsd,
@@ -62,6 +61,7 @@ func (q *Queries) ActiveRunOnItem(ctx context.Context, itemID int64) (Run, error
 		&i.Role,
 		&i.Verdict,
 		&i.Report,
+		&i.Profile,
 	)
 	return i, err
 }
@@ -318,20 +318,23 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (i
 }
 
 const createProject = `-- name: CreateProject :execlastid
-INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command, setup_command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateProjectParams struct {
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	RepoPath     string        `json:"repoPath"`
-	RunnerID     *int64        `json:"runnerId"`
-	Forge        ProjectsForge `json:"forge"`
-	Repo         string        `json:"repo"`
-	BaseBranch   string        `json:"baseBranch"`
-	ImportIssues bool          `json:"importIssues"`
-	TestCommand  string        `json:"testCommand"`
-	SetupCommand string        `json:"setupCommand"`
+	Name               string        `json:"name"`
+	Description        string        `json:"description"`
+	RepoPath           string        `json:"repoPath"`
+	RunnerID           *int64        `json:"runnerId"`
+	Forge              ProjectsForge `json:"forge"`
+	Repo               string        `json:"repo"`
+	BaseBranch         string        `json:"baseBranch"`
+	ImportIssues       bool          `json:"importIssues"`
+	TestCommand        string        `json:"testCommand"`
+	SetupCommand       string        `json:"setupCommand"`
+	Sandbox            bool          `json:"sandbox"`
+	SandboxImage       string        `json:"sandboxImage"`
+	SandboxAutoApprove bool          `json:"sandboxAutoApprove"`
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (int64, error) {
@@ -346,6 +349,9 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (i
 		arg.ImportIssues,
 		arg.TestCommand,
 		arg.SetupCommand,
+		arg.Sandbox,
+		arg.SandboxImage,
+		arg.SandboxAutoApprove,
 	)
 	if err != nil {
 		return 0, err
@@ -665,7 +671,7 @@ func (q *Queries) GetItem(ctx context.Context, id int64) (Item, error) {
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE id = ?
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve FROM projects WHERE id = ?
 `
 
 func (q *Queries) GetProject(ctx context.Context, id int64) (Project, error) {
@@ -685,6 +691,9 @@ func (q *Queries) GetProject(ctx context.Context, id int64) (Project, error) {
 		&i.ImportIssues,
 		&i.TestCommand,
 		&i.SetupCommand,
+		&i.Sandbox,
+		&i.SandboxImage,
+		&i.SandboxAutoApprove,
 	)
 	return i, err
 }
@@ -712,7 +721,7 @@ func (q *Queries) GetRequest(ctx context.Context, id string) (Request, error) {
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE id = ?
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE id = ?
 `
 
 func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
@@ -723,7 +732,6 @@ func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
 		&i.ItemID,
 		&i.ProjectID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.CostUsd,
@@ -734,6 +742,7 @@ func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
 		&i.Role,
 		&i.Verdict,
 		&i.Report,
+		&i.Profile,
 	)
 	return i, err
 }
@@ -776,7 +785,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash string) (User, e
 }
 
 const getTurn = `-- name: GetTurn :one
-SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE id = ?
+SELECT id, user_id, runner_id, state, sdk_session_id, error, cost_usd, archived, created_at, profile FROM assistant_turns WHERE id = ?
 `
 
 func (q *Queries) GetTurn(ctx context.Context, id string) (AssistantTurn, error) {
@@ -786,13 +795,13 @@ func (q *Queries) GetTurn(ctx context.Context, id string) (AssistantTurn, error)
 		&i.ID,
 		&i.UserID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.Error,
 		&i.CostUsd,
 		&i.Archived,
 		&i.CreatedAt,
+		&i.Profile,
 	)
 	return i, err
 }
@@ -857,7 +866,7 @@ func (q *Queries) LastFlow(ctx context.Context, itemID int64) (Flow, error) {
 }
 
 const lastRun = `-- name: LastRun :one
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE item_id = ? ORDER BY started_at DESC LIMIT 1
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE item_id = ? ORDER BY started_at DESC LIMIT 1
 `
 
 func (q *Queries) LastRun(ctx context.Context, itemID int64) (Run, error) {
@@ -868,7 +877,6 @@ func (q *Queries) LastRun(ctx context.Context, itemID int64) (Run, error) {
 		&i.ItemID,
 		&i.ProjectID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.CostUsd,
@@ -879,12 +887,13 @@ func (q *Queries) LastRun(ctx context.Context, itemID int64) (Run, error) {
 		&i.Role,
 		&i.Verdict,
 		&i.Report,
+		&i.Profile,
 	)
 	return i, err
 }
 
 const lastSessionRun = `-- name: LastSessionRun :one
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE item_id = ? AND runner_id = ? AND sdk_session_id IS NOT NULL AND role IN (/*SLICE:roles*/?) ORDER BY started_at DESC LIMIT 1
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE item_id = ? AND runner_id = ? AND sdk_session_id IS NOT NULL AND role IN (/*SLICE:roles*/?) ORDER BY started_at DESC LIMIT 1
 `
 
 type LastSessionRunParams struct {
@@ -913,7 +922,6 @@ func (q *Queries) LastSessionRun(ctx context.Context, arg LastSessionRunParams) 
 		&i.ItemID,
 		&i.ProjectID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.CostUsd,
@@ -924,12 +932,13 @@ func (q *Queries) LastSessionRun(ctx context.Context, arg LastSessionRunParams) 
 		&i.Role,
 		&i.Verdict,
 		&i.Report,
+		&i.Profile,
 	)
 	return i, err
 }
 
 const lastTurn = `-- name: LastTurn :one
-SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE user_id = ? AND NOT archived ORDER BY created_at DESC LIMIT 1
+SELECT id, user_id, runner_id, state, sdk_session_id, error, cost_usd, archived, created_at, profile FROM assistant_turns WHERE user_id = ? AND NOT archived ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) LastTurn(ctx context.Context, userID int64) (AssistantTurn, error) {
@@ -939,13 +948,13 @@ func (q *Queries) LastTurn(ctx context.Context, userID int64) (AssistantTurn, er
 		&i.ID,
 		&i.UserID,
 		&i.RunnerID,
-		&i.Profile,
 		&i.State,
 		&i.SdkSessionID,
 		&i.Error,
 		&i.CostUsd,
 		&i.Archived,
 		&i.CreatedAt,
+		&i.Profile,
 	)
 	return i, err
 }
@@ -1102,7 +1111,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 }
 
 const listForgeProjects = `-- name: ListForgeProjects :many
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE forge <> 'none' AND NOT archived
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve FROM projects WHERE forge <> 'none' AND NOT archived
 `
 
 func (q *Queries) ListForgeProjects(ctx context.Context) ([]Project, error) {
@@ -1128,6 +1137,9 @@ func (q *Queries) ListForgeProjects(ctx context.Context) ([]Project, error) {
 			&i.ImportIssues,
 			&i.TestCommand,
 			&i.SetupCommand,
+			&i.Sandbox,
+			&i.SandboxImage,
+			&i.SandboxAutoApprove,
 		); err != nil {
 			return nil, err
 		}
@@ -1364,7 +1376,7 @@ func (q *Queries) ListOpenRequests(ctx context.Context) ([]ListOpenRequestsRow, 
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects ORDER BY archived, name
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve FROM projects ORDER BY archived, name
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -1390,6 +1402,9 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.ImportIssues,
 			&i.TestCommand,
 			&i.SetupCommand,
+			&i.Sandbox,
+			&i.SandboxImage,
+			&i.SandboxAutoApprove,
 		); err != nil {
 			return nil, err
 		}
@@ -1615,7 +1630,7 @@ func (q *Queries) LockItem(ctx context.Context, id int64) (Item, error) {
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command FROM projects WHERE id = ? FOR UPDATE
+SELECT id, name, description, repo_path, runner_id, archived, created_at, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve FROM projects WHERE id = ? FOR UPDATE
 `
 
 func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
@@ -1635,6 +1650,9 @@ func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
 		&i.ImportIssues,
 		&i.TestCommand,
 		&i.SetupCommand,
+		&i.Sandbox,
+		&i.SandboxImage,
+		&i.SandboxAutoApprove,
 	)
 	return i, err
 }
@@ -1669,7 +1687,7 @@ func (q *Queries) RevokeRunner(ctx context.Context, id int64) error {
 }
 
 const runningOnRunner = `-- name: RunningOnRunner :many
-SELECT id, item_id, project_id, runner_id, profile, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report FROM runs WHERE runner_id = ? AND state = 'running'
+SELECT id, item_id, project_id, runner_id, state, sdk_session_id, cost_usd, error, started_at, ended_at, flow_id, role, verdict, report, profile FROM runs WHERE runner_id = ? AND state = 'running'
 `
 
 func (q *Queries) RunningOnRunner(ctx context.Context, runnerID int64) ([]Run, error) {
@@ -1686,7 +1704,6 @@ func (q *Queries) RunningOnRunner(ctx context.Context, runnerID int64) ([]Run, e
 			&i.ItemID,
 			&i.ProjectID,
 			&i.RunnerID,
-			&i.Profile,
 			&i.State,
 			&i.SdkSessionID,
 			&i.CostUsd,
@@ -1697,6 +1714,7 @@ func (q *Queries) RunningOnRunner(ctx context.Context, runnerID int64) ([]Run, e
 			&i.Role,
 			&i.Verdict,
 			&i.Report,
+			&i.Profile,
 		); err != nil {
 			return nil, err
 		}
@@ -1844,7 +1862,7 @@ func (q *Queries) TouchRunner(ctx context.Context, id int64) error {
 }
 
 const turnsOnRunner = `-- name: TurnsOnRunner :many
-SELECT id, user_id, runner_id, profile, state, sdk_session_id, error, cost_usd, archived, created_at FROM assistant_turns WHERE state = 'running' AND runner_id = ?
+SELECT id, user_id, runner_id, state, sdk_session_id, error, cost_usd, archived, created_at, profile FROM assistant_turns WHERE state = 'running' AND runner_id = ?
 `
 
 func (q *Queries) TurnsOnRunner(ctx context.Context, runnerID int64) ([]AssistantTurn, error) {
@@ -1860,13 +1878,13 @@ func (q *Queries) TurnsOnRunner(ctx context.Context, runnerID int64) ([]Assistan
 			&i.ID,
 			&i.UserID,
 			&i.RunnerID,
-			&i.Profile,
 			&i.State,
 			&i.SdkSessionID,
 			&i.Error,
 			&i.CostUsd,
 			&i.Archived,
 			&i.CreatedAt,
+			&i.Profile,
 		); err != nil {
 			return nil, err
 		}
@@ -1936,22 +1954,25 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) error {
 }
 
 const updateProject = `-- name: UpdateProject :exec
-UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ?, setup_command = ? WHERE id = ?
+UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ?, setup_command = ?, sandbox = ?, sandbox_image = ?, sandbox_auto_approve = ? WHERE id = ?
 `
 
 type UpdateProjectParams struct {
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	RepoPath     string        `json:"repoPath"`
-	RunnerID     *int64        `json:"runnerId"`
-	Archived     bool          `json:"archived"`
-	Forge        ProjectsForge `json:"forge"`
-	Repo         string        `json:"repo"`
-	BaseBranch   string        `json:"baseBranch"`
-	ImportIssues bool          `json:"importIssues"`
-	TestCommand  string        `json:"testCommand"`
-	SetupCommand string        `json:"setupCommand"`
-	ID           int64         `json:"id"`
+	Name               string        `json:"name"`
+	Description        string        `json:"description"`
+	RepoPath           string        `json:"repoPath"`
+	RunnerID           *int64        `json:"runnerId"`
+	Archived           bool          `json:"archived"`
+	Forge              ProjectsForge `json:"forge"`
+	Repo               string        `json:"repo"`
+	BaseBranch         string        `json:"baseBranch"`
+	ImportIssues       bool          `json:"importIssues"`
+	TestCommand        string        `json:"testCommand"`
+	SetupCommand       string        `json:"setupCommand"`
+	Sandbox            bool          `json:"sandbox"`
+	SandboxImage       string        `json:"sandboxImage"`
+	SandboxAutoApprove bool          `json:"sandboxAutoApprove"`
+	ID                 int64         `json:"id"`
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) error {
@@ -1967,6 +1988,9 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) er
 		arg.ImportIssues,
 		arg.TestCommand,
 		arg.SetupCommand,
+		arg.Sandbox,
+		arg.SandboxImage,
+		arg.SandboxAutoApprove,
 		arg.ID,
 	)
 	return err

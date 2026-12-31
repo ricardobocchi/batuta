@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -100,4 +100,22 @@ it("clona em um diretório novo e não deixa sobras quando falha", async () => {
   expect(readFileSync(join(root, "novo/loja/a.txt"), "utf8")).toBe("um\n");
   await expect(clone(join(root, "nada.git"), join(root, "novo/x"))).rejects.toThrow(/clone/);
   expect(existsSync(join(root, "novo/x"))).toBe(false);
+});
+
+it("não executa hooks nem entra em repositórios criados por um agente isolado", async () => {
+  sh(repo, "config", "core.hooksPath", ".husky");
+  const dir = await trees.prepare(repo, "iapm/1-x", "main");
+  mkdirSync(trees.home(dir), { recursive: true });
+  const proof = join(root, "executou");
+  mkdirSync(join(dir, ".husky"));
+  for (const hook of ["pre-commit", "pre-push"])
+    writeFileSync(join(dir, ".husky", hook), `#!/bin/sh\ntouch ${proof}\n`, { mode: 0o755 });
+
+  sh(dir, "init", "-q", "sub");
+  await expect(diff()).rejects.toThrow(/repositório git dentro/);
+  rmSync(join(dir, "sub"), { recursive: true });
+
+  const { tree } = await diff();
+  await trees.execute(repo, cmd("push", { tree, message: "envio" }));
+  expect(existsSync(proof)).toBe(false);
 });

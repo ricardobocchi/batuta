@@ -41,6 +41,9 @@ const create = () => {
     importIssues: true,
     testCommand: "",
     setupCommand: "",
+    sandbox: false,
+    sandboxImage: "",
+    sandboxAutoApprove: false,
     archived: false,
   };
 };
@@ -142,6 +145,28 @@ const runnerName = (id: number | null) => runners.value?.find((r) => r.id === id
         ><input v-model="form.testCommand" class="field font-mono" maxlength="500" placeholder="make test" />
         <span class="text-soft mt-1 block">No fluxo de agentes, este comando exato roda sem pedir sua permissão.</span>
       </label>
+      <fieldset v-if="form.baseBranch" class="space-y-3">
+        <label class="flex items-center gap-2"
+          ><input v-model="form.sandbox" type="checkbox" /> Isolar os agentes em um container Docker</label
+        >
+        <p class="text-soft">
+          O agente só enxerga o diretório da tarefa.
+          <RouterLink to="/ajuda/uso#isolamento-em-docker" class="text-brand underline">Como funciona</RouterLink>
+        </p>
+        <template v-if="form.sandbox">
+          <label class="block"
+            ><span class="label">Imagem do container</span
+            ><input v-model="form.sandboxImage" class="field font-mono" maxlength="255" placeholder="iapm-agent" />
+            <span class="text-soft mt-1 block"
+              >Precisa ter as ferramentas do projeto. A padrão traz Node, Go e Python.</span
+            >
+          </label>
+          <label class="flex items-center gap-2"
+            ><input v-model="form.sandboxAutoApprove" type="checkbox" /> Rodar comandos no container sem pedir
+            permissão</label
+          >
+        </template>
+      </fieldset>
       <label v-if="form.id" class="flex items-center gap-2"
         ><input v-model="form.archived" type="checkbox" /> Arquivado</label
       >

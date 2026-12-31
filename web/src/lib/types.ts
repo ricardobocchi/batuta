@@ -30,6 +30,9 @@ export interface Project {
   importIssues: boolean;
   testCommand: string;
   setupCommand: string;
+  sandbox: boolean;
+  sandboxImage: string;
+  sandboxAutoApprove: boolean;
   archived: boolean;
   sync: { at: string; error: string } | null;
 }

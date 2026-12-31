@@ -137,6 +137,28 @@
   .prose-chat :is(td, th) {
     @apply border-line border px-2 py-1 text-left;
   }
+  /* Documentação: texto longo, com hierarquia maior que a da conversa. */
+  .doc :is(h1, h2, h3) {
+    scroll-margin-top: 1.5rem;
+  }
+  .doc h1 {
+    @apply text-2xl;
+  }
+  .doc h2 {
+    @apply mt-10 text-lg;
+  }
+  .doc h3 {
+    @apply mt-6;
+  }
+  .doc table {
+    @apply block overflow-x-auto;
+  }
+  .doc li > * + * {
+    @apply mt-2;
+  }
+  .doc li:has(> p) + li {
+    @apply mt-3;
+  }
 }
 
 /* Painel da tarefa entra pela borda de onde ele vem. */

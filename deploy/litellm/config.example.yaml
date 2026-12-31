@@ -1,0 +1,16 @@
+# Copie para config.yaml e deixe só o que usar. model_name é o nome que vai em IAPM_LITELLM_MODELS.
+# Os agentes dependem de chamadas de ferramentas: escolha modelos bons nisso e com contexto grande.
+model_list:
+  - model_name: gpt
+    litellm_params:
+      model: openai/gpt-6.1-sol
+      api_key: os.environ/OPENAI_API_KEY
+  - model_name: gemini
+    litellm_params:
+      model: gemini/gemini-3.8-flash
+      api_key: os.environ/GEMINI_API_KEY
+litellm_settings:
+  # O Claude Code envia parâmetros que nem todo provedor aceita.
+  drop_params: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

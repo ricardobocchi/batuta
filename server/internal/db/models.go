@@ -869,13 +869,13 @@ type AssistantTurn struct {
 	ID           string              `json:"id"`
 	UserID       int64               `json:"userId"`
 	RunnerID     int64               `json:"runnerId"`
-	Profile      string              `json:"profile"`
 	State        AssistantTurnsState `json:"state"`
 	SdkSessionID *string             `json:"sdkSessionId"`
 	Error        *string             `json:"error"`
 	CostUsd      *float64            `json:"costUsd"`
 	Archived     bool                `json:"archived"`
 	CreatedAt    time.Time           `json:"createdAt"`
+	Profile      string              `json:"profile"`
 }
 
 type Decision struct {
@@ -944,19 +944,22 @@ type Message struct {
 }
 
 type Project struct {
-	ID           int64         `json:"id"`
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	RepoPath     string        `json:"repoPath"`
-	RunnerID     *int64        `json:"runnerId"`
-	Archived     bool          `json:"archived"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	Forge        ProjectsForge `json:"forge"`
-	Repo         string        `json:"repo"`
-	BaseBranch   string        `json:"baseBranch"`
-	ImportIssues bool          `json:"importIssues"`
-	TestCommand  string        `json:"testCommand"`
-	SetupCommand string        `json:"setupCommand"`
+	ID                 int64         `json:"id"`
+	Name               string        `json:"name"`
+	Description        string        `json:"description"`
+	RepoPath           string        `json:"repoPath"`
+	RunnerID           *int64        `json:"runnerId"`
+	Archived           bool          `json:"archived"`
+	CreatedAt          time.Time     `json:"createdAt"`
+	Forge              ProjectsForge `json:"forge"`
+	Repo               string        `json:"repo"`
+	BaseBranch         string        `json:"baseBranch"`
+	ImportIssues       bool          `json:"importIssues"`
+	TestCommand        string        `json:"testCommand"`
+	SetupCommand       string        `json:"setupCommand"`
+	Sandbox            bool          `json:"sandbox"`
+	SandboxImage       string        `json:"sandboxImage"`
+	SandboxAutoApprove bool          `json:"sandboxAutoApprove"`
 }
 
 type Request struct {
@@ -977,7 +980,6 @@ type Run struct {
 	ItemID       int64       `json:"itemId"`
 	ProjectID    int64       `json:"projectId"`
 	RunnerID     int64       `json:"runnerId"`
-	Profile      string      `json:"profile"`
 	State        RunsState   `json:"state"`
 	SdkSessionID *string     `json:"sdkSessionId"`
 	CostUsd      *float64    `json:"costUsd"`
@@ -988,6 +990,7 @@ type Run struct {
 	Role         RunsRole    `json:"role"`
 	Verdict      RunsVerdict `json:"verdict"`
 	Report       *string     `json:"report"`
+	Profile      string      `json:"profile"`
 }
 
 type Runner struct {

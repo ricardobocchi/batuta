@@ -14,6 +14,8 @@ Perguntas, pedidos de permissão e falhas de todos os projetos chegam a uma úni
 - **[Instalação](docs/instalacao.md)**: requisitos, configuração, serviços, backup e problemas comuns
 - **[Guia de uso](docs/uso.md)**: assistente, projetos, agentes, fluxo, envio de PRs e segurança
 
+A documentação também está no painel, em **Ajuda**.
+
 ## Início rápido
 
 Requer Docker, Go 1.26, Node 20.19+ e o Claude Code com login feito.

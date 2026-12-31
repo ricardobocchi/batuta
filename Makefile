@@ -22,6 +22,15 @@ uninstall:
 backup:
 	deploy/backup.sh
 
+# Imagem dos agentes isolados.
+.PHONY: sandbox litellm
+sandbox:
+	docker build -t iapm-agent deploy/sandbox
+# Vários provedores de IA em um endereço só. Antes, preencha deploy/litellm/.env e config.yaml.
+litellm:
+	docker network inspect iapm-agents >/dev/null 2>&1 || docker network create iapm-agents
+	docker compose -f deploy/litellm/compose.yml up -d --wait
+
 # Tudo o que precisa passar antes de um commit. Use `make -j check`.
 check: lint test
 

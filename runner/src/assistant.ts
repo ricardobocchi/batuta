@@ -114,6 +114,15 @@ function panel(ctx: AssistantContext) {
           importIssues: flag.describe("Cria tarefas a partir das issues abertas. Padrão ao criar: false"),
           setupCommand: text.describe("Prepara cada diretório de tarefa. $IAPM_REPO é o repositório original"),
           testCommand: text,
+          sandbox: flag.describe(
+            "Roda cada tarefa em um container Docker que só enxerga o diretório dela. Exige baseBranch",
+          ),
+          sandboxImage: text.describe(
+            "Imagem Docker com as ferramentas do projeto. Vazio usa a padrão, com Node, Go e Python",
+          ),
+          sandboxAutoApprove: flag.describe(
+            "Com sandbox, o agente roda comandos sem pedir permissão. Só se o usuário pedir",
+          ),
           archived: flag,
         },
         call("save_project"),

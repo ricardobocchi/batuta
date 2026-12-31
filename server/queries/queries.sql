@@ -37,9 +37,9 @@ UPDATE runners SET revoked = TRUE WHERE id = ?;
 UPDATE runners SET last_seen_at = NOW(3) WHERE id = ?;
 
 -- name: CreateProject :execlastid
-INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command, setup_command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO projects (name, description, repo_path, runner_id, forge, repo, base_branch, import_issues, test_command, setup_command, sandbox, sandbox_image, sandbox_auto_approve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 -- name: UpdateProject :exec
-UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ?, setup_command = ? WHERE id = ?;
+UPDATE projects SET name = ?, description = ?, repo_path = ?, runner_id = ?, archived = ?, forge = ?, repo = ?, base_branch = ?, import_issues = ?, test_command = ?, setup_command = ?, sandbox = ?, sandbox_image = ?, sandbox_auto_approve = ? WHERE id = ?;
 -- name: ListProjects :many
 SELECT * FROM projects ORDER BY archived, name;
 -- name: GetProject :one

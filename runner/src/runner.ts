@@ -4,6 +4,7 @@ import { dirname, isAbsolute, normalize, sep } from "node:path";
 import WebSocket from "ws";
 import { Inbox } from "./inbox.ts";
 import { clone, type GitCommand, Worktrees } from "./git.ts";
+import { Sandbox } from "./sandbox.ts";
 import { setUp } from "./setup.ts";
 import type {
   Adapter,
@@ -12,6 +13,7 @@ import type {
   AssistantCommand,
   FromServer,
   RunCommand,
+  RunContext,
   RunResult,
   ToServer,
 } from "./protocol.ts";
@@ -27,6 +29,8 @@ export type Config = {
   assistantDir: string;
   /** Onde ficam os diretórios de trabalho das tarefas. */
   worktrees: string;
+  /** Limite de memória de cada container. */
+  sandboxMemory?: string;
   retryMs?: number;
 };
 
@@ -67,6 +71,7 @@ export class Runner {
   private closed = false;
   private outbox = new Map<string, ToServer>(); // até o ack do servidor
   private runs = new Map<string, { ctl: AbortController; inbox: Inbox }>();
+  private isolated = new Set<string>(); // diretórios com container ativo
   private pending = new Map<string, Pending>();
   private timer?: NodeJS.Timeout;
   private cfg: Config;
@@ -167,6 +172,9 @@ export class Runner {
   private async git(cmd: GitCommand) {
     let reply: { data?: unknown; error?: string };
     try {
+      // O agente poderia trocar os arquivos enquanto o git do usuário os lê.
+      if (cmd.branch && this.isolated.has(this.trees.dir(allowedDir(cmd.repoPath, this.cfg.roots), cmd.branch)))
+        throw new Error("a tarefa roda em container: espere o agente terminar para ver ou enviar as alterações");
       reply = {
         data:
           cmd.op === "clone"
@@ -185,30 +193,65 @@ export class Runner {
       const adapter = this.cfg.adapters[cmd.profile];
       if (!adapter) throw new Error(`perfil desconhecido: ${cmd.profile}`);
       const repo = allowedDir(cmd.cwd, this.cfg.roots);
+      if (cmd.sandbox && !cmd.branch) throw new Error("o isolamento exige um branch base no projeto");
       const cwd = cmd.branch ? await this.trees.prepare(repo, cmd.branch, cmd.base) : repo;
-      if (cmd.branch) {
-        await setUp({
-          dir: cwd,
+      if (!cmd.sandbox) return this.work(cmd, { adapter, repo, cwd, signal, inbox });
+      this.isolated.add(cwd);
+      let sandbox: Sandbox | undefined;
+      try {
+        sandbox = await Sandbox.open({
+          runId,
+          image: cmd.sandbox.image,
           repo,
-          command: cmd.setupCommand,
-          signal,
-          onStart: () => this.emit({ t: "message", runId, role: "system", body: "Preparando o diretório da tarefa" }),
+          dir: cwd,
+          home: this.trees.home(cwd),
+          owner: this.cfg.worktrees,
+          memory: this.cfg.sandboxMemory ?? "6g",
         });
+        return await this.work(cmd, { adapter, repo, cwd, sandbox, signal, inbox });
+      } finally {
+        await sandbox?.close();
+        this.isolated.delete(cwd);
       }
-      signal.throwIfAborted();
-      return adapter({
-        cmd: { ...cmd, cwd },
+    });
+  }
+
+  private async work(
+    cmd: RunCommand,
+    {
+      adapter,
+      repo,
+      cwd,
+      sandbox,
+      signal,
+      inbox,
+    }: Pick<RunContext, "sandbox" | "signal" | "inbox"> & { adapter: Adapter; repo: string; cwd: string },
+  ): Promise<RunResult> {
+    const { runId } = cmd;
+    if (cmd.branch) {
+      await setUp({
+        sandbox,
+        dir: cwd,
+        repo,
+        command: cmd.setupCommand,
         signal,
-        inbox,
-        emit: (m) => void this.emit(m),
-        ask: (kind, payload) =>
-          new Promise((resolve, reject) => {
-            const id = this.emit({ t: "request", runId, kind, payload });
-            this.pending.set(id, { runId, resolve });
-            signal.addEventListener("abort", () => reject(new Error("execução interrompida")), { once: true });
-          }),
-        board: (name, args) => this.call(`tools/${name}`, { ...args, runId }, 15_000),
+        onStart: () => this.emit({ t: "message", runId, role: "system", body: "Preparando o diretório da tarefa" }),
       });
+    }
+    signal.throwIfAborted();
+    return adapter({
+      cmd: { ...cmd, cwd },
+      sandbox,
+      signal,
+      inbox,
+      emit: (m) => void this.emit(m),
+      ask: (kind, payload) =>
+        new Promise((resolve, reject) => {
+          const id = this.emit({ t: "request", runId, kind, payload });
+          this.pending.set(id, { runId, resolve });
+          signal.addEventListener("abort", () => reject(new Error("execução interrompida")), { once: true });
+        }),
+      board: (name, args) => this.call(`tools/${name}`, { ...args, runId }, 15_000),
     });
   }
 

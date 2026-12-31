@@ -16,6 +16,9 @@ O caso comum é tudo na mesma máquina, e é o que este guia mostra primeiro.
 - [Conectar o runner](#conectar-o-runner)
 - [Ligar o Forgejo e o GitHub](#ligar-o-forgejo-e-o-github)
 - [Usar a API do Claude em vez da conta](#usar-a-api-do-claude-em-vez-da-conta)
+- [Usar mais de uma conta do Claude](#usar-mais-de-uma-conta-do-claude)
+- [Isolar os agentes em Docker](#isolar-os-agentes-em-docker)
+- [Usar outras IAs pelo LiteLLM](#usar-outras-ias-pelo-litellm)
 - [Serviços, atualização e remoção](#serviços-atualização-e-remoção)
 - [Backup e restauração](#backup-e-restauração)
 - [Todas as configurações](#todas-as-configurações)
@@ -160,6 +163,93 @@ IAPM_ANTHROPIC_API_KEY=sua-chave
 Os dois ficam disponíveis e você escolhe em cada conversa. O sistema nunca troca de um para o outro sozinho. O perfil da
 conta é só para o seu uso: as regras da Anthropic não permitem atender outras pessoas com ele.
 
+## Usar mais de uma conta do Claude
+
+Cada conta entra com um token próprio e vira uma opção no painel. Para cada uma:
+
+1. Rode `claude setup-token`. No navegador, entre com a conta desejada e copie o token.
+2. Em `runner/.env`, crie uma linha que comece com `IAPM_CLAUDE_TOKEN_`. O final é o nome que aparece no painel, só com
+   letras sem acento, números e `_`:
+
+   ```ini
+   IAPM_CLAUDE_TOKEN_PESSOAL=token-da-conta-pessoal
+   IAPM_CLAUDE_TOKEN_EMPRESA=token-da-conta-da-empresa
+   ```
+
+3. Reinicie o runner. Aparecem **Claude (pessoal)** e **Claude (empresa)**.
+
+**Claude (minha conta)** continua sendo o login desta máquina ou, se definido, o `IAPM_CLAUDE_OAUTH_TOKEN`. Você escolhe
+a conta em cada conversa e em cada etapa do fluxo. O sistema não troca de conta sozinho, nem quando o limite de uma acaba.
+Use isso para separar contas suas, como pessoal e empresa, e confira as regras da Anthropic: contornar os limites do
+plano com várias contas pode violá-las.
+
+## Isolar os agentes em Docker
+
+Com o isolamento, cada tarefa roda em um container que só enxerga o diretório dela. Veja no guia de uso
+[o que ele protege](uso.md#isolamento-em-docker).
+
+1. Crie a imagem dos agentes, com Node, Go e Python. Ocupa cerca de 2 GB:
+
+   ```sh
+   make sandbox
+   ```
+
+2. Para usar a sua conta do Claude, gere um token com `claude setup-token` e coloque em `runner/.env`. O login da máquina
+   não entra no container:
+
+   ```ini
+   IAPM_CLAUDE_OAUTH_TOKEN=token-gerado
+   ```
+
+3. Reinicie o runner e marque **Isolar os agentes em um container Docker** no projeto.
+
+O usuário do runner precisa conseguir rodar `docker` sem `sudo`.
+
+**Outras ferramentas:** crie uma imagem a partir da padrão e informe o nome dela no projeto. Exemplo para Java:
+
+```dockerfile
+FROM iapm-agent
+RUN apt-get update && apt-get install -y --no-install-recommends default-jdk maven
+```
+
+```sh
+docker build -t iapm-java .
+```
+
+Uma imagem que não existe na máquina é baixada na primeira tarefa. Ela precisa ter `sh`, `git` e ser baseada em Debian,
+Ubuntu ou outra distribuição com glibc. Alpine não funciona.
+
+## Usar outras IAs pelo LiteLLM
+
+O LiteLLM recebe as chamadas dos agentes e repassa ao provedor que você escolher, como OpenAI, Gemini ou OpenRouter. Cada
+modelo vira uma opção no painel. O uso é cobrado pelo provedor.
+
+1. Crie a configuração:
+
+   ```sh
+   cd deploy/litellm
+   cp .env.example .env && chmod 600 .env
+   cp config.example.yaml config.yaml
+   ```
+
+2. No `.env`, defina `LITELLM_MASTER_KEY` e as chaves dos provedores. No `config.yaml`, deixe só os modelos que vai usar.
+3. Volte à pasta do sistema e rode `make litellm`.
+4. Em `runner/.env`, repita a chave e liste os nomes (`model_name`) dos modelos. Reinicie o runner:
+
+   ```ini
+   IAPM_LITELLM_URL=http://127.0.0.1:4000
+   IAPM_LITELLM_KEY=a-mesma-LITELLM_MASTER_KEY
+   IAPM_LITELLM_MODELS=gpt,gemini
+   ```
+
+Os agentes continuam sendo o Claude Code, só que com outro modelo. A qualidade varia: escolha modelos bons em usar
+ferramentas e teste em uma tarefa pequena. O valor em dólares mostrado na conversa não vale para esses modelos; confira no
+provedor.
+
+**Atualizar o LiteLLM:** a versão fica fixada em `deploy/litellm/compose.yml`, com o digest da imagem. Não troque por
+`latest`: em outubro de 2026, a versão 1.107.0 e as tags móveis foram substituídas por imagens maliciosas durante algumas
+horas. Prefira uma versão publicada há alguns dias.
+
 ## Serviços, atualização e remoção
 
 | Serviço | O que faz |
@@ -241,7 +331,12 @@ systemctl --user start iapm-server
 | `IAPM_ROOTS` | Diretórios permitidos, separados por `:`. Obrigatória. |
 | `IAPM_WORKTREES` | Onde ficam os diretórios das tarefas. Padrão: `~/.local/share/iapm/worktrees`. |
 | `IAPM_ANTHROPIC_API_KEY` | Habilita o perfil **Claude (API)**. |
-| `IAPM_CLAUDE_OAUTH_TOKEN` | Opcional: token de `claude setup-token`, para uma máquina sem login interativo. |
+| `IAPM_CLAUDE_OAUTH_TOKEN` | Token de `claude setup-token`. Necessário para usar a conta em tarefas isoladas. |
+| `IAPM_CLAUDE_TOKEN_<NOME>` | Outra conta do Claude, com o nome que aparece no painel. |
+| `IAPM_LITELLM_URL`, `IAPM_LITELLM_KEY` | Endereço e chave do LiteLLM. |
+| `IAPM_LITELLM_MODELS` | Modelos do LiteLLM que aparecem no painel, separados por vírgula. |
+| `IAPM_LITELLM_SANDBOX_URL` | Endereço do LiteLLM visto dos containers. Padrão: `http://litellm:4000`. |
+| `IAPM_SANDBOX_MEMORY` | Memória máxima de cada container de agente. Padrão: `6g`. |
 
 `IAPM_BACKUPS`, definida ao rodar `make backup`, muda a pasta das cópias.
 
@@ -267,6 +362,12 @@ systemctl --user restart iapm-runner
 **"O perfil de conta encontrou uma chave de API".** O Claude Code desta máquina está configurado com uma chave. O runner
 para nesse caso, para não gerar cobrança sem você saber. Remova a chave da configuração do Claude Code ou use o perfil
 **Claude (API)**.
+
+**"Falta a imagem dos agentes".** Rode `make sandbox`.
+
+**"O Docker não está disponível para o runner".** Confira se `docker ps` funciona sem `sudo` com o mesmo usuário.
+
+**Uma tarefa isolada para por falta de memória.** Aumente `IAPM_SANDBOX_MEMORY` e reinicie o runner.
 
 **"Diretório fora de IAPM_ROOTS".** Inclua a pasta em `IAPM_ROOTS` e reinicie o runner.
 

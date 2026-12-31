@@ -20,6 +20,8 @@ const router = createRouter({
     { path: "/pendencias", component: InboxView },
     { path: "/historico", component: HistoryView },
     { path: "/projetos", component: ProjectsView },
+    // Separada: a documentação só é baixada por quem a abre.
+    { path: "/ajuda/:doc?", component: () => import("./views/HelpView.vue") },
     { path: "/ajustes", component: SettingsView },
     { path: "/:rest(.*)", redirect: "/" },
   ],
