@@ -13,11 +13,11 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"golang.org/x/crypto/bcrypt"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 const (
-	cookieName = "iapm_session"
+	cookieName = "batuta_session"
 	sessionTTL = 14 * 24 * time.Hour
 )
 
@@ -74,7 +74,7 @@ func (a *App) Bootstrap(ctx context.Context, pw string) (string, error) {
 
 // csrf: além do cookie SameSite=Strict, exige um cabeçalho que formulários de outros sites não enviam.
 func csrf(c fiber.Ctx) error {
-	if m := c.Method(); m != fiber.MethodGet && m != fiber.MethodHead && c.Get("X-IAPM") != "1" {
+	if m := c.Method(); m != fiber.MethodGet && m != fiber.MethodHead && c.Get("X-BATUTA") != "1" {
 		return fiber.NewError(fiber.StatusForbidden, "requisição recusada")
 	}
 	return c.Next()

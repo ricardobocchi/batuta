@@ -7,7 +7,7 @@ import { setUp } from "./setup.ts";
 
 let dir: string;
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "iapm-setup-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "batuta-setup-")));
   execFileSync("git", ["init", "-q", dir]);
 });
 afterEach(() => {
@@ -19,8 +19,8 @@ const run = (command: string, signal = new AbortController().signal, onStart = (
 const runs = () => readFileSync(join(dir, "log"), "utf8");
 
 it("roda uma vez por diretório e de novo se o comando mudar", async () => {
-  await run('echo "$IAPM_REPO" >> log');
-  await run('echo "$IAPM_REPO" >> log');
+  await run('echo "$BATUTA_REPO" >> log');
+  await run('echo "$BATUTA_REPO" >> log');
   expect(runs()).toBe("/repo\n");
   await run("echo b >> log");
   expect(runs()).toBe("/repo\nb\n");
@@ -35,7 +35,7 @@ it("mostra a saída da falha e tenta de novo na próxima vez", async () => {
 });
 
 it("não entrega credenciais do runner ao comando", async () => {
-  vi.stubEnv("IAPM_RUNNER_TOKEN", "segredo");
+  vi.stubEnv("BATUTA_RUNNER_TOKEN", "segredo");
   vi.stubEnv("ANTHROPIC_API_KEY", "segredo");
   await run("env > log");
   expect(runs()).not.toContain("segredo");

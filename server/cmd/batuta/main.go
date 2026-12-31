@@ -12,18 +12,18 @@ import (
 	"strings"
 	"syscall"
 
-	"iapm/internal/app"
-	"iapm/internal/db"
-	"iapm/internal/forge"
+	"batuta/internal/app"
+	"batuta/internal/db"
+	"batuta/internal/forge"
 )
 
 func main() {
 	loadEnv(".env")
-	dsn := os.Getenv("IAPM_DSN")
+	dsn := os.Getenv("BATUTA_DSN")
 	if dsn == "" {
-		log.Fatal("defina IAPM_DSN (veja o README)")
+		log.Fatal("defina BATUTA_DSN (veja o README)")
 	}
-	addr := os.Getenv("IAPM_ADDR")
+	addr := os.Getenv("BATUTA_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8090"
 	}
@@ -35,11 +35,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a, err := app.New(context.Background(), dsn, os.Getenv("IAPM_SECURE_COOKIE") == "1", forges, key)
+	a, err := app.New(context.Background(), dsn, os.Getenv("BATUTA_SECURE_COOKIE") == "1", forges, key)
 	if err != nil {
 		log.Fatal(err)
 	}
-	pw, err := a.Bootstrap(context.Background(), os.Getenv("IAPM_ROOT_PASSWORD"))
+	pw, err := a.Bootstrap(context.Background(), os.Getenv("BATUTA_ROOT_PASSWORD"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -74,9 +74,9 @@ func loadEnv(path string) {
 }
 
 func loadKey() ([]byte, error) {
-	path := os.Getenv("IAPM_KEY_FILE")
+	path := os.Getenv("BATUTA_KEY_FILE")
 	if path == "" {
-		path = "~/.local/share/iapm/secret.key"
+		path = "~/.local/share/batuta/secret.key"
 	}
 	path, err := expandHome(path)
 	if err != nil {
@@ -96,8 +96,8 @@ func expandHome(path string) (string, error) {
 
 func loadForges() (app.Forges, error) {
 	forges := app.Forges{}
-	if url := os.Getenv("IAPM_FORGEJO_URL"); url != "" {
-		token, err := secret("IAPM_FORGEJO_TOKEN")
+	if url := os.Getenv("BATUTA_FORGEJO_URL"); url != "" {
+		token, err := secret("BATUTA_FORGEJO_TOKEN")
 		if err != nil {
 			return nil, err
 		}
@@ -105,11 +105,11 @@ func loadForges() (app.Forges, error) {
 			return nil, err
 		}
 	}
-	token, err := secret("IAPM_GITHUB_TOKEN")
+	token, err := secret("BATUTA_GITHUB_TOKEN")
 	if err != nil {
 		return nil, err
 	}
-	if token == "" && os.Getenv("IAPM_GITHUB_CLI") == "1" {
+	if token == "" && os.Getenv("BATUTA_GITHUB_CLI") == "1" {
 		out, err := exec.Command("gh", "auth", "token").Output()
 		if err != nil {
 			return nil, fmt.Errorf("gh auth token: %w (faça login com `gh auth login`)", err)

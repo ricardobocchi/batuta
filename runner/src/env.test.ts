@@ -8,8 +8,8 @@ const base = {
   CLAUDE_CODE_USE_BEDROCK: "1",
   CLAUDECODE: "1",
   CLAUDE_CONFIG_DIR: "/cfg",
-  IAPM_ANTHROPIC_API_KEY: "do-runner",
-  IAPM_RUNNER_TOKEN: "segredo",
+  BATUTA_ANTHROPIC_API_KEY: "do-runner",
+  BATUTA_RUNNER_TOKEN: "segredo",
 };
 
 describe("profileEnv", () => {
@@ -34,16 +34,16 @@ describe("profileEnv", () => {
   });
 
   it("recusa o perfil de API sem chave", () => {
-    expect(() => profileEnv("claude-api", {})).toThrow(/IAPM_ANTHROPIC_API_KEY/);
+    expect(() => profileEnv("claude-api", {})).toThrow(/BATUTA_ANTHROPIC_API_KEY/);
   });
 });
 
 describe("contas com nome", () => {
   const env = {
     ...base,
-    IAPM_CLAUDE_OAUTH_TOKEN: "padrao",
-    IAPM_CLAUDE_TOKEN_EMPRESA: "e",
-    IAPM_CLAUDE_TOKEN_PESSOAL: "p",
+    BATUTA_CLAUDE_OAUTH_TOKEN: "padrao",
+    BATUTA_CLAUDE_TOKEN_EMPRESA: "e",
+    BATUTA_CLAUDE_TOKEN_PESSOAL: "p",
   };
   it("cada perfil recebe só o próprio token", () => {
     expect(namedAccounts(env)).toEqual(["claude-account/empresa", "claude-account/pessoal"]);
@@ -51,12 +51,12 @@ describe("contas com nome", () => {
     expect(credentials("claude-account", env)).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: "padrao" });
   });
   it("não cai para outra conta quando o token falta", () => {
-    expect(() => credentials("claude-account/outra", env)).toThrow(/IAPM_CLAUDE_TOKEN_OUTRA/);
+    expect(() => credentials("claude-account/outra", env)).toThrow(/BATUTA_CLAUDE_TOKEN_OUTRA/);
   });
 });
 
 describe("LiteLLM", () => {
-  const env = { ...base, IAPM_LITELLM_URL: "http://127.0.0.1:4000", IAPM_LITELLM_KEY: "sk-l" };
+  const env = { ...base, BATUTA_LITELLM_URL: "http://127.0.0.1:4000", BATUTA_LITELLM_KEY: "sk-l" };
   it("usa o modelo escolhido e nenhuma credencial do Claude", () => {
     const got = profileEnv("litellm/gpt", env);
     expect(got).toMatchObject({

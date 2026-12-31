@@ -21,7 +21,7 @@ it("tira as credenciais da configuração do git", () => {
 
 const hasImage = (() => {
   try {
-    execFileSync("docker", ["image", "inspect", "iapm-agent"], { stdio: "ignore", timeout: 10_000 });
+    execFileSync("docker", ["image", "inspect", "batuta-agent"], { stdio: "ignore", timeout: 10_000 });
     return true;
   } catch {
     return false; // `make sandbox` cria a imagem
@@ -32,7 +32,7 @@ describe.skipIf(!hasImage)("container", { timeout: 60_000 }, () => {
   let id: string, root: string, repo: string, dir: string, box: Sandbox;
   const sh = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "pipe" });
   beforeEach(async () => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), "iapm-box-")));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "batuta-box-")));
     repo = join(root, "repo");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     writeFileSync(join(repo, "a.txt"), "um\n");
@@ -42,7 +42,7 @@ describe.skipIf(!hasImage)("container", { timeout: 60_000 }, () => {
     sh("remote", "add", "origin", join(root, "o.git"));
     sh("push", "-q", "origin", "main");
     const trees = new Worktrees(join(root, "trees"));
-    dir = await trees.prepare(repo, "iapm/1-x", "main");
+    dir = await trees.prepare(repo, "batuta/1-x", "main");
     box = await Sandbox.open({
       runId: (id = randomUUID()),
       image: "",

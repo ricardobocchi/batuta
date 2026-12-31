@@ -41,7 +41,7 @@ func TestGitHubReusesOpenPullRequest(t *testing.T) {
 			w.Write([]byte(`{"message":"Validation Failed","errors":[{"message":"No commits between main and x"}]}`))
 			return
 		}
-		if got := r.URL.Query().Get("head"); got != "org:iapm/1-x" {
+		if got := r.URL.Query().Get("head"); got != "org:batuta/1-x" {
 			t.Errorf("head %q", got)
 		}
 		out := []Pull{}
@@ -50,7 +50,7 @@ func TestGitHubReusesOpenPullRequest(t *testing.T) {
 		}
 		json.NewEncoder(w).Encode(out)
 	})
-	p := NewPull{Base: "main", Head: "iapm/1-x"}
+	p := NewPull{Base: "main", Head: "batuta/1-x"}
 	if pr, err := c.OpenPull(context.Background(), "org/b", p); err != nil || pr.Number != 5 {
 		t.Fatalf("%v %v", pr, err)
 	}

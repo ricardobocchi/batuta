@@ -12,7 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 // maxRounds limita as idas e voltas entre desenvolvimento e verificação sem o usuário.

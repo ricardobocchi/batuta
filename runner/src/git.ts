@@ -30,7 +30,7 @@ export type GitCommand = {
 
 export function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 120_000): Promise<string> {
   return new Promise((resolve, reject) => {
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IAPM_|GIT_)/.test(k)));
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(BATUTA_|GIT_)/.test(k)));
     execFile(
       "git",
       args,
@@ -178,7 +178,7 @@ export class Worktrees {
 
   /** Grava o estado atual, com arquivos novos, em um índice temporário: não mexe no índice do agente. */
   private async snapshot(dir: string): Promise<string> {
-    const tmp = mkdtempSync(join(tmpdir(), "iapm-index-"));
+    const tmp = mkdtempSync(join(tmpdir(), "batuta-index-"));
     try {
       const env = { GIT_INDEX_FILE: join(tmp, "index") };
       await git(dir, ["read-tree", "HEAD"], env);

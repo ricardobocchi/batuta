@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"iapm/internal/db"
-	"iapm/internal/forge"
+	"batuta/internal/db"
+	"batuta/internal/forge"
 )
 
 // fakeForge responde às rotas do Forgejo a partir de um mapa "MÉTODO caminho" -> corpo.
@@ -107,7 +107,7 @@ func TestDeliverOpensPullRequestAndMergeFinishesTheTask(t *testing.T) {
 	sync(204)
 	r.connect(nil, nil)
 	run := e.start(r, 1)
-	if run["branch"] != "iapm/1-login-quebrado" || run["base"] != "main" {
+	if run["branch"] != "batuta/1-login-quebrado" || run["base"] != "main" {
 		t.Fatalf("branch inesperado: %v", run)
 	}
 	e.do("POST", "/api/items/1/deliver", map[string]string{"tree": "abc"}, 409) // agente trabalhando
@@ -126,7 +126,7 @@ func TestDeliverOpensPullRequestAndMergeFinishesTheTask(t *testing.T) {
 	}()
 	e.do("POST", "/api/items/1/deliver", map[string]string{"tree": "abc"}, 200)
 	<-done
-	if f.posted["head"] != "iapm/1-login-quebrado" || f.posted["base"] != "main" || f.posted["body"] != "Closes #7" {
+	if f.posted["head"] != "batuta/1-login-quebrado" || f.posted["base"] != "main" || f.posted["body"] != "Closes #7" {
 		t.Fatalf("PR inesperado: %v", f.posted)
 	}
 
@@ -155,7 +155,7 @@ func TestDeliverOpensPullRequestAndMergeFinishesTheTask(t *testing.T) {
 		t.Fatalf("esperava limpeza: %v", cmd)
 	}
 	// Continuar depois do merge usa outro branch.
-	if next := e.start(r, 1); next["branch"] != "iapm/1-login-quebrado-apos-pr-9" {
+	if next := e.start(r, 1); next["branch"] != "batuta/1-login-quebrado-apos-pr-9" {
 		t.Fatalf("branch: %v", next["branch"])
 	}
 }

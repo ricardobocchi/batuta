@@ -13,8 +13,8 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"iapm/internal/db"
-	"iapm/internal/forge"
+	"batuta/internal/db"
+	"batuta/internal/forge"
 )
 
 const syncInterval = time.Minute

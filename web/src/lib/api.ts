@@ -12,7 +12,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: { "X-IAPM": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { "X-BATUTA": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

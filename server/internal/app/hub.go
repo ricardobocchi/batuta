@@ -14,7 +14,7 @@ import (
 	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/fiber/v3"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 var bg = context.Background()

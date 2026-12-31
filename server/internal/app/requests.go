@@ -7,7 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 func (a *App) listRequests(c fiber.Ctx) error {

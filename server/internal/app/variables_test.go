@@ -57,7 +57,7 @@ func TestVariablesReachTheAgentAndSecretsStayHidden(t *testing.T) {
 func TestVariableValidation(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	for _, name := range []string{"", "1A", "A-B", "PATH", "anthropic_api_key", "DOCKER_HOST", "LD_PRELOAD", "GIT_SSH_COMMAND", "NODE_OPTIONS", "IAPM_X"} {
+	for _, name := range []string{"", "1A", "A-B", "PATH", "anthropic_api_key", "DOCKER_HOST", "LD_PRELOAD", "GIT_SSH_COMMAND", "NODE_OPTIONS", "BATUTA_X"} {
 		e.do("POST", "/api/variables", map[string]any{"name": name, "value": "valor-longo"}, 400)
 	}
 	e.do("POST", "/api/variables", map[string]any{"name": "A", "value": "123", "secret": true}, 400)

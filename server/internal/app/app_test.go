@@ -38,11 +38,11 @@ func newEnv(t *testing.T) *env { t.Helper(); return newForgeEnv(t, nil) }
 
 func newForgeEnv(t *testing.T, fc Forges) *env {
 	t.Helper()
-	root := os.Getenv("IAPM_TEST_DSN") // usuário com permissão de criar bancos, sem nome de banco
+	root := os.Getenv("BATUTA_TEST_DSN") // usuário com permissão de criar bancos, sem nome de banco
 	if root == "" {
-		t.Skip("defina IAPM_TEST_DSN (use `make test`)")
+		t.Skip("defina BATUTA_TEST_DSN (use `make test`)")
 	}
-	name := fmt.Sprintf("iapm_test_%d", time.Now().UnixNano())
+	name := fmt.Sprintf("batuta_test_%d", time.Now().UnixNano())
 	admin, err := sql.Open("mysql", root)
 	must(t, err)
 	_, err = admin.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4")
@@ -92,7 +92,7 @@ func (e *env) raw(method, path string, in any, want int, headers ...string) []by
 	e.t.Helper()
 	b, _ := json.Marshal(in)
 	req, _ := http.NewRequest(method, e.url+path, bytes.NewReader(b))
-	req.Header.Set("X-IAPM", "1")
+	req.Header.Set("X-BATUTA", "1")
 	if e.cookie != "" {
 		req.Header.Set("Cookie", e.cookie)
 	}

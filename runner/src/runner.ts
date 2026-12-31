@@ -49,7 +49,7 @@ export function allowedDir(dir: string, roots: string[]): string {
       return real === x || real.startsWith(x.endsWith(sep) ? x : x + sep);
     })
   ) {
-    throw new Error(`diretório fora de IAPM_ROOTS: ${dir}`);
+    throw new Error(`diretório fora de BATUTA_ROOTS: ${dir}`);
   }
   return real;
 }

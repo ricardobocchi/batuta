@@ -1,4 +1,4 @@
-name: iapm-litellm
+name: batuta-litellm
 services:
   litellm:
     # Fixada pelo conteúdo, não só pelo nome: em 21/10/2026 a versão 1.107.0 e as tags móveis (latest, main-stable)
@@ -8,7 +8,7 @@ services:
     command: --config /app/config.yaml --port 4000
     env_file: .env
     volumes: ["./config.yaml:/app/config.yaml:ro"]
-    # O runner usa 127.0.0.1:4000; os agentes isolados usam http://litellm:4000, pela rede iapm-agents.
+    # O runner usa 127.0.0.1:4000; os agentes isolados usam http://litellm:4000, pela rede batuta-agents.
     ports: ["127.0.0.1:4000:4000"]
     networks: [agents]
     security_opt: [no-new-privileges]
@@ -20,5 +20,5 @@ services:
       retries: 40
 networks:
   agents:
-    name: iapm-agents
+    name: batuta-agents
     external: true

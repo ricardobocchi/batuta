@@ -5,7 +5,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 // runnerTool atende as ferramentas do quadro usadas pelo agente, restritas ao projeto da execução.

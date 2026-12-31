@@ -133,10 +133,10 @@ const runnerName = (id: number | null) => runners.value?.find((r) => r.id === id
           v-model="form.setupCommand"
           class="field font-mono"
           maxlength="500"
-          placeholder='cp "$IAPM_REPO/.env" . && npm ci'
+          placeholder='cp "$BATUTA_REPO/.env" . && npm ci'
         />
         <span class="text-soft mt-1 block"
-          >Roda uma vez em cada diretório novo, sem pedir permissão. $IAPM_REPO é o caminho do repositório
+          >Roda uma vez em cada diretório novo, sem pedir permissão. $BATUTA_REPO é o caminho do repositório
           original.</span
         >
       </label>
@@ -156,7 +156,7 @@ const runnerName = (id: number | null) => runners.value?.find((r) => r.id === id
         <template v-if="form.sandbox">
           <label class="block"
             ><span class="label">Imagem do container</span
-            ><input v-model="form.sandboxImage" class="field font-mono" maxlength="255" placeholder="iapm-agent" />
+            ><input v-model="form.sandboxImage" class="field font-mono" maxlength="255" placeholder="batuta-agent" />
             <span class="text-soft mt-1 block"
               >Precisa ter as ferramentas do projeto. A padrão traz Node, Go e Python.</span
             >

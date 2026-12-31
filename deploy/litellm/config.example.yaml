@@ -1,4 +1,4 @@
-# Copie para config.yaml e deixe só o que usar. model_name é o nome que vai em IAPM_LITELLM_MODELS.
+# Copie para config.yaml e deixe só o que usar. model_name é o nome que vai em BATUTA_LITELLM_MODELS.
 # Os agentes dependem de chamadas de ferramentas: escolha modelos bons nisso e com contexto grande.
 model_list:
   - model_name: gpt

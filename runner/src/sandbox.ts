@@ -5,9 +5,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git.ts";
 
-const DEFAULT_IMAGE = "iapm-agent";
+const DEFAULT_IMAGE = "batuta-agent";
 /** Rede só dos agentes e do LiteLLM: não alcança os outros containers da máquina. */
-const NETWORK = "iapm-agents";
+const NETWORK = "batuta-agents";
 const HOME = "/home/agent";
 
 function docker(args: string[], timeout = 60_000): Promise<string> {
@@ -23,7 +23,7 @@ const succeeds = (args: string[]) =>
     () => false,
   );
 
-const label = (owner: string) => `iapm.runner=${createHash("sha256").update(owner).digest("hex").slice(0, 12)}`;
+const label = (owner: string) => `batuta.runner=${createHash("sha256").update(owner).digest("hex").slice(0, 12)}`;
 
 /** Remove containers que sobraram de uma queda deste runner. */
 export async function removeLeftovers(owner: string): Promise<void> {
@@ -113,7 +113,7 @@ export class Sandbox {
   }
 
   private start(command: string[], env: Record<string, string | undefined>, extra: string[]): ChildProcess {
-    const name = `iapm-${this.cfg.runId}-${++this.count}`;
+    const name = `batuta-${this.cfg.runId}-${++this.count}`;
     this.names.push(name);
     // Valores pelo ambiente do cliente, e não na linha de comando, que outros usuários da máquina leem.
     const passed = Object.entries(env).filter(([k, v]) => v !== undefined && k !== "HOME" && k !== "PATH");

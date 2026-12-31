@@ -1,5 +1,5 @@
 # Uso: make <alvo>
-export IAPM_TEST_DSN := root:test@tcp(127.0.0.1:3308)/?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
+export BATUTA_TEST_DSN := root:test@tcp(127.0.0.1:3308)/?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
 
 .PHONY: build server web runner check test lint fmt sqlc
 
@@ -9,7 +9,7 @@ web:
 	cd web && npm run build
 
 server:
-	cd server && go build -o ../bin/iapm ./cmd/iapm
+	cd server && go build -o ../bin/batuta ./cmd/batuta
 
 runner:
 	cd runner && npm start
@@ -25,10 +25,10 @@ backup:
 # Imagem dos agentes isolados.
 .PHONY: sandbox litellm
 sandbox:
-	docker build -t iapm-agent deploy/sandbox
+	docker build -t batuta-agent deploy/sandbox
 # Vários provedores de IA em um endereço só. Antes, preencha deploy/litellm/.env e config.yaml.
 litellm:
-	docker network inspect iapm-agents >/dev/null 2>&1 || docker network create iapm-agents
+	docker network inspect batuta-agents >/dev/null 2>&1 || docker network create batuta-agents
 	docker compose -f deploy/litellm/compose.yml up -d --wait
 
 # Tudo o que precisa passar antes de um commit. Use `make -j check`.

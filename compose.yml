@@ -1,11 +1,11 @@
-name: iapm
+name: batuta
 services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: iapm
-      MYSQL_USER: iapm
+      MYSQL_DATABASE: batuta
+      MYSQL_USER: batuta
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina no .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina no .env}
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci

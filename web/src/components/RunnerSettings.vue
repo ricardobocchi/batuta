@@ -61,7 +61,7 @@ const status = (r: Runner) => {
     </p>
     <div v-if="token" class="bg-wait-bg space-y-2 rounded-lg p-4">
       <p>Copie para <code>runner/.env</code>. O token não será mostrado de novo.</p>
-      <pre class="code select-all">IAPM_RUNNER_TOKEN={{ token }}</pre>
+      <pre class="code select-all">BATUTA_RUNNER_TOKEN={{ token }}</pre>
       <button class="btn" @click="token = ''">Já copiei</button>
     </div>
   </section>

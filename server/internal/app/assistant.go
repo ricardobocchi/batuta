@@ -13,7 +13,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 // O assistente administra o painel pela conversa. Ele consulta e organiza tarefas direto;

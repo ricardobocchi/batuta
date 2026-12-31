@@ -1,7 +1,7 @@
 import { ref, watchEffect } from "vue";
 
 export type Theme = "dark" | "light";
-const KEY = "iapm-theme";
+const KEY = "batuta-theme";
 
 function stored(): Theme {
   try {

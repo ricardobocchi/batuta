@@ -17,8 +17,8 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
-	"iapm/internal/db"
-	"iapm/internal/forge"
+	"batuta/internal/db"
+	"batuta/internal/forge"
 )
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
@@ -33,7 +33,7 @@ func branchName(it db.Item) string {
 	if len(slug) > 40 {
 		slug = slug[:40]
 	}
-	name := strings.Trim(fmt.Sprintf("iapm/%d-%s", it.ID, strings.Trim(slug, "-")), "-")
+	name := strings.Trim(fmt.Sprintf("batuta/%d-%s", it.ID, strings.Trim(slug, "-")), "-")
 	if it.PrNumber != nil {
 		name += fmt.Sprintf("-apos-pr-%d", *it.PrNumber)
 	}

@@ -27,16 +27,16 @@ type Setup = {
 export async function setUp({ dir, repo, command, signal, vars, sandbox, onStart }: Setup): Promise<void> {
   if (!command) return;
   // Dentro do diretório do git, para não aparecer no diff.
-  const marker = join(await git(dir, ["rev-parse", "--absolute-git-dir"]), "iapm-setup");
+  const marker = join(await git(dir, ["rev-parse", "--absolute-git-dir"]), "batuta-setup");
   const hash = createHash("sha256").update(command).digest("hex");
   if (existsSync(marker) && readFileSync(marker, "utf8") === hash) return;
   signal.throwIfAborted();
   onStart();
   if (sandbox) {
-    const child = sandbox.shell(command, { ...vars, IAPM_REPO: repo });
+    const child = sandbox.shell(command, { ...vars, BATUTA_REPO: repo });
     await finish(child, command, signal, () => void sandbox.close());
   } else {
-    const env = { ...cleanEnv(process.env), ...vars, IAPM_REPO: repo };
+    const env = { ...cleanEnv(process.env), ...vars, BATUTA_REPO: repo };
     // Grupo próprio: interromper precisa alcançar também os processos filhos.
     const child = spawn("sh", ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     await finish(child, command, signal, () => process.kill(-child.pid!, "SIGKILL"));

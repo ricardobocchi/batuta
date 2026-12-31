@@ -7,14 +7,14 @@ const SESSION = /^(CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_CODE_)/;
 export function cleanEnv(base: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
-    if (v !== undefined && !CREDENTIAL.test(k) && !SESSION.test(k) && !k.startsWith("IAPM_")) env[k] = v;
+    if (v !== undefined && !CREDENTIAL.test(k) && !SESSION.test(k) && !k.startsWith("BATUTA_")) env[k] = v;
   }
   return env;
 }
 
-/** Contas com nome: IAPM_CLAUDE_TOKEN_EMPRESA vira o perfil "claude-account/empresa". */
+/** Contas com nome: BATUTA_CLAUDE_TOKEN_EMPRESA vira o perfil "claude-account/empresa". */
 const ACCOUNT = "claude-account/";
-const ACCOUNT_TOKEN = "IAPM_CLAUDE_TOKEN_";
+const ACCOUNT_TOKEN = "BATUTA_CLAUDE_TOKEN_";
 export const namedAccounts = (base: NodeJS.ProcessEnv): string[] =>
   Object.keys(base)
     .filter((k) => k.startsWith(ACCOUNT_TOKEN) && k.length > ACCOUNT_TOKEN.length && base[k])
@@ -34,14 +34,14 @@ export function credentials(profile: string, base: NodeJS.ProcessEnv, sandboxed 
     if (!v) throw new Error(`${name} não está definida no runner`);
     return v;
   };
-  if (profile === "claude-api") return { ANTHROPIC_API_KEY: need("IAPM_ANTHROPIC_API_KEY") };
+  if (profile === "claude-api") return { ANTHROPIC_API_KEY: need("BATUTA_ANTHROPIC_API_KEY") };
   if (profile.startsWith(LITELLM)) {
     const model = profile.slice(LITELLM.length);
-    const url = need("IAPM_LITELLM_URL");
+    const url = need("BATUTA_LITELLM_URL");
     return {
       // De dentro do container, 127.0.0.1 é o próprio container.
-      ANTHROPIC_BASE_URL: sandboxed ? base.IAPM_LITELLM_SANDBOX_URL || "http://litellm:4000" : url,
-      ANTHROPIC_AUTH_TOKEN: need("IAPM_LITELLM_KEY"),
+      ANTHROPIC_BASE_URL: sandboxed ? base.BATUTA_LITELLM_SANDBOX_URL || "http://litellm:4000" : url,
+      ANTHROPIC_AUTH_TOKEN: need("BATUTA_LITELLM_KEY"),
       // O Claude Code usa modelos auxiliares; sem isto, pediria um Claude ao LiteLLM.
       ANTHROPIC_MODEL: model,
       ANTHROPIC_DEFAULT_OPUS_MODEL: model,
@@ -53,11 +53,11 @@ export function credentials(profile: string, base: NodeJS.ProcessEnv, sandboxed 
   }
   if (profile.startsWith(ACCOUNT))
     return { CLAUDE_CODE_OAUTH_TOKEN: need(ACCOUNT_TOKEN + profile.slice(ACCOUNT.length).toUpperCase()) };
-  const token = base.IAPM_CLAUDE_OAUTH_TOKEN;
+  const token = base.BATUTA_CLAUDE_OAUTH_TOKEN;
   if (token) return { CLAUDE_CODE_OAUTH_TOKEN: token };
   if (sandboxed)
     throw new Error(
-      "para usar a sua conta em uma tarefa isolada, gere um token com `claude setup-token` e defina IAPM_CLAUDE_OAUTH_TOKEN em runner/.env",
+      "para usar a sua conta em uma tarefa isolada, gere um token com `claude setup-token` e defina BATUTA_CLAUDE_OAUTH_TOKEN em runner/.env",
     );
   return {}; // o login do Claude Code desta máquina
 }

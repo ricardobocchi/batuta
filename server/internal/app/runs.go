@@ -11,7 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 var roleNames = map[db.RunsRole]string{

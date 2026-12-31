@@ -10,7 +10,7 @@ const cmd = (role: Role, testCommand = "make test"): RunCommand => ({
   cwd: "/r",
   profile: "p",
   resume: "",
-  branch: "iapm/1",
+  branch: "batuta/1",
   base: "main",
   setupCommand: "",
   testCommand,

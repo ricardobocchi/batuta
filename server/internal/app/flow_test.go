@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 func TestNextStep(t *testing.T) {

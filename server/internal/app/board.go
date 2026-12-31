@@ -10,8 +10,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"iapm/internal/db"
-	"iapm/internal/forge"
+	"batuta/internal/db"
+	"batuta/internal/forge"
 )
 
 type actor struct {

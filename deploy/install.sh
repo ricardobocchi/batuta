@@ -5,7 +5,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-[[ -x $root/bin/iapm ]] || { echo "rode make build antes" >&2; exit 1; }
+[[ -x $root/bin/batuta ]] || { echo "rode make build antes" >&2; exit 1; }
 [[ -f $root/.env ]] || { echo "crie o .env antes (veja o README)" >&2; exit 1; }
 
 # O systemd não lê o perfil do shell; os serviços precisam achar as mesmas ferramentas que o terminal.
@@ -34,16 +34,16 @@ UNIT
 enabled=$'\n\n[Install]\nWantedBy=default.target'
 
 # Insiste até o MySQL subir, porque um serviço do usuário não pode esperar pelo Docker.
-service iapm-server.service "Batuta: servidor" "StartLimitIntervalSec=0" \
+service batuta-server.service "Batuta: servidor" "StartLimitIntervalSec=0" \
   "WorkingDirectory=$root
-ExecStart=\"$root/bin/iapm\"
+ExecStart=\"$root/bin/batuta\"
 Restart=on-failure
 RestartSec=5$enabled"
 
-service iapm-runner.service "Batuta: runner dos agentes" \
+service batuta-runner.service "Batuta: runner dos agentes" \
   "ConditionPathExists=$root/runner/.env
 StartLimitIntervalSec=0
-After=iapm-server.service" \
+After=batuta-server.service" \
   "WorkingDirectory=$root/runner
 ExecStart=\"$node\" --import tsx src/main.ts
 Restart=on-failure
@@ -52,11 +52,11 @@ RestartSec=5
 RestartPreventExitStatus=78
 TimeoutStopSec=15$enabled"
 
-service iapm-backup.service "Batuta: backup do banco" "" \
+service batuta-backup.service "Batuta: backup do banco" "" \
   "Type=oneshot
 ExecStart=\"$root/deploy/backup.sh\""
 
-cat >"$units/iapm-backup.timer" <<UNIT
+cat >"$units/batuta-backup.timer" <<UNIT
 # Gerado por $root/deploy/install.sh
 [Unit]
 Description=Batuta: backup diário do banco
@@ -70,6 +70,6 @@ WantedBy=timers.target
 UNIT
 
 systemctl --user daemon-reload
-systemctl --user enable iapm-server.service iapm-runner.service iapm-backup.timer
-systemctl --user restart iapm-server.service iapm-runner.service iapm-backup.timer
-[[ -f $root/runner/.env ]] || echo "O runner começa quando runner/.env existir: systemctl --user start iapm-runner"
+systemctl --user enable batuta-server.service batuta-runner.service batuta-backup.timer
+systemctl --user restart batuta-server.service batuta-runner.service batuta-backup.timer
+[[ -f $root/runner/.env ]] || echo "O runner começa quando runner/.env existir: systemctl --user start batuta-runner"

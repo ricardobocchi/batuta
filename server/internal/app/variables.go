@@ -16,7 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"iapm/internal/db"
+	"batuta/internal/db"
 )
 
 // LoadKey lê a chave que cifra as variáveis. Na primeira vez, cria o arquivo só para o dono.
@@ -63,7 +63,7 @@ func (a *App) unseal(v db.Variable) (string, error) {
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,99}$`)
 
 // reservedName cobre o que trocaria a credencial da IA ou mudaria os programas que o runner executa fora do container.
-var reservedName = regexp.MustCompile(`^(PATH|HOME|SHELL|USER|ENV|BASH_ENV|NODE_OPTIONS|IFS|TMPDIR|CLAUDECODE|AWS_BEARER_TOKEN_BEDROCK|(IAPM|ANTHROPIC|CLAUDE|DOCKER|GIT|LD)_.*)$`)
+var reservedName = regexp.MustCompile(`^(PATH|HOME|SHELL|USER|ENV|BASH_ENV|NODE_OPTIONS|IFS|TMPDIR|CLAUDECODE|AWS_BEARER_TOKEN_BEDROCK|(BATUTA|ANTHROPIC|CLAUDE|DOCKER|GIT|LD)_.*)$`)
 
 const (
 	maxVariable = 32 << 10

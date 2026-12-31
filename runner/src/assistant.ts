@@ -113,7 +113,7 @@ function panel(ctx: AssistantContext) {
           repo: text.describe("dono/nome"),
           baseBranch: text.describe("Obrigatório com forge. Também habilita branch por tarefa e o fluxo de agentes"),
           importIssues: flag.describe("Cria tarefas a partir das issues abertas. Padrão ao criar: false"),
-          setupCommand: text.describe("Prepara cada diretório de tarefa. $IAPM_REPO é o repositório original"),
+          setupCommand: text.describe("Prepara cada diretório de tarefa. $BATUTA_REPO é o repositório original"),
           testCommand: text,
           sandbox: flag.describe(
             "Roda cada tarefa em um container Docker que só enxerga o diretório dela. Exige baseBranch",

@@ -18,10 +18,10 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/pressly/goose/v3"
 
-	"iapm/internal/db"
-	"iapm/internal/forge"
-	"iapm/internal/webui"
-	"iapm/migrations"
+	"batuta/internal/db"
+	"batuta/internal/forge"
+	"batuta/internal/webui"
+	"batuta/migrations"
 )
 
 // Forges são os serviços configurados, pelo nome gravado no projeto.

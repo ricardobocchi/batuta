@@ -59,7 +59,7 @@ Em **Projetos > Novo projeto**:
 | Campo | O que preencher |
 |---|---|
 | Runner | A máquina em que está o código |
-| Caminho do repositório | Caminho completo, dentro de `IAPM_ROOTS` |
+| Caminho do repositório | Caminho completo, dentro de `BATUTA_ROOTS` |
 | Serviço de git e repositório | Opcionais. Ligam issues e PRs |
 | Criar tarefas a partir das issues abertas | Marcado, **todas** as issues abertas entram no quadro |
 | Branch base | De onde saem os branches das tarefas e para onde vão os PRs |
@@ -73,10 +73,10 @@ não é tocada. É o modo recomendado, e o fluxo e o envio de PRs dependem dele.
 **Sem branch base**, o agente trabalha direto na sua pasta, um por vez.
 
 O diretório da tarefa começa só com o que está no git. Arquivos ignorados, como `.env` e `node_modules`, não vão junto.
-Resolva com o comando de preparação, que recebe em `$IAPM_REPO` o caminho do repositório original:
+Resolva com o comando de preparação, que recebe em `$BATUTA_REPO` o caminho do repositório original:
 
 ```sh
-cp "$IAPM_REPO/.env" . && npm ci
+cp "$BATUTA_REPO/.env" . && npm ci
 ```
 
 Os comandos de preparação e de teste rodam **sem pedir permissão**.
@@ -185,7 +185,7 @@ plano continuam chegando a você.
 O que muda no dia a dia:
 
 - Enquanto o agente trabalha, a aba **Alterações** não abre.
-- O comando de preparação também roda no container. Lá, `$IAPM_REPO` é só para leitura.
+- O comando de preparação também roda no container. Lá, `$BATUTA_REPO` é só para leitura.
 - O agente não tem Docker. Testes que sobem containers, como um banco, não funcionam nesse modo.
 - Projetos com submódulos do git não são suportados.
 - Ligar ou desligar o isolamento em uma tarefa em andamento começa uma sessão nova, e o agente esquece a conversa.
@@ -250,4 +250,4 @@ token dele.
 - **Issues e comentários são escritos por terceiros.** Os agentes são instruídos a tratá-los como dados, mas isso não é
   garantia. Desconfie de um pedido de permissão que não combina com a tarefa.
 - Mantenha o painel em `127.0.0.1` ou atrás de uma VPN. Para usar HTTPS, coloque um proxy na frente e defina
-  `IAPM_SECURE_COOKIE=1`.
+  `BATUTA_SECURE_COOKIE=1`.

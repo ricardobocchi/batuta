@@ -11,7 +11,7 @@ type Msg = Record<string, unknown> & { t: string; id: string };
 
 let dir: string;
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "iapm-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "batuta-")));
 });
 afterEach(() => rmSync(dir, { recursive: true }));
 

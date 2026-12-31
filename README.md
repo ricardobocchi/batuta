@@ -21,7 +21,7 @@ A documentação também está no painel, em **Ajuda**.
 Requer Docker, Go 1.26, Node 20.19+ e o Claude Code com login feito.
 
 ```sh
-cp .env.example .env    # troque as senhas; a do MySQL se repete em IAPM_DSN
+cp .env.example .env    # troque as senhas; a do MySQL se repete em BATUTA_DSN
 docker compose up -d
 (cd web && npm ci) && (cd runner && npm ci)
 make install            # painel em http://127.0.0.1:8090

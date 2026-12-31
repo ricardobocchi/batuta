@@ -43,8 +43,8 @@ Para usar o Forgejo ou o GitHub, o git desta máquina precisa conseguir fazer `g
    chmod 600 .env
    ```
 
-2. No `.env`, troque as duas senhas do MySQL. A de `MYSQL_PASSWORD` se repete dentro de `IAPM_DSN`. Use só letras e
-   números, porque símbolos podem quebrar o `IAPM_DSN`. Para gerar uma: `openssl rand -hex 24`.
+2. No `.env`, troque as duas senhas do MySQL. A de `MYSQL_PASSWORD` se repete dentro de `BATUTA_DSN`. Use só letras e
+   números, porque símbolos podem quebrar o `BATUTA_DSN`. Para gerar uma: `openssl rand -hex 24`.
 
 3. Suba o banco, compile e instale os serviços:
 
@@ -63,7 +63,7 @@ Para usar o Forgejo ou o GitHub, o git desta máquina precisa conseguir fazer `g
 Na primeira execução, o servidor cria o usuário `root` e registra a senha uma única vez:
 
 ```sh
-journalctl --user -u iapm-server | grep Senha
+journalctl --user -u batuta-server | grep Senha
 ```
 
 Entre no painel e troque a senha em **Ajustes**, já que ela fica no registro do sistema.
@@ -83,24 +83,24 @@ Guarde a senha nova: não há recuperação de senha pela tela.
 3. Em `runner/.env`, preencha:
 
    ```ini
-   IAPM_RUNNER_TOKEN=o-token-copiado
-   IAPM_ROOTS=/home/voce/projetos:/home/voce/clientes
+   BATUTA_RUNNER_TOKEN=o-token-copiado
+   BATUTA_ROOTS=/home/voce/projetos:/home/voce/clientes
    ```
 
-   `IAPM_ROOTS` são os únicos diretórios em que um agente pode começar. Use caminhos completos, separados por `:`.
+   `BATUTA_ROOTS` são os únicos diretórios em que um agente pode começar. Use caminhos completos, separados por `:`.
    O caminho não aceita `~`.
 
 4. Inicie:
 
    ```sh
-   systemctl --user start iapm-runner
+   systemctl --user start batuta-runner
    ```
 
 Em **Ajustes**, o runner deve aparecer como **Conectado**. Siga para o [guia de uso](uso.md).
 
 ### Runner em outra máquina
 
-Copie a pasta `runner/` para lá, rode `npm ci` e aponte `IAPM_URL` para o servidor. Por padrão, o servidor só atende na
+Copie a pasta `runner/` para lá, rode `npm ci` e aponte `BATUTA_URL` para o servidor. Por padrão, o servidor só atende na
 própria máquina. Alcance-o por uma VPN ou por um túnel SSH, por exemplo:
 
 ```sh
@@ -111,13 +111,13 @@ Não exponha a porta na internet sem HTTPS. Veja [Segurança](uso.md#segurança)
 
 ## Ligar o Forgejo e o GitHub
 
-Configure um ou os dois no `.env` e reinicie com `systemctl --user restart iapm-server`.
+Configure um ou os dois no `.env` e reinicie com `systemctl --user restart batuta-server`.
 
 ### Forgejo
 
 ```ini
-IAPM_FORGEJO_URL=https://git.exemplo.com.br
-IAPM_FORGEJO_TOKEN_FILE=~/.config/iapm/forgejo-token
+BATUTA_FORGEJO_URL=https://git.exemplo.com.br
+BATUTA_FORGEJO_TOKEN_FILE=~/.config/batuta/forgejo-token
 ```
 
 Crie o token no Forgejo, em **Configurações > Aplicativos**. As permissões dependem do que você vai usar:
@@ -128,7 +128,7 @@ Crie o token no Forgejo, em **Configurações > Aplicativos**. As permissões de
 | Criar repositórios em uma organização, pelo assistente | mais `write:organization` |
 | Criar repositórios na sua conta, pelo assistente | mais `write:user` |
 
-`IAPM_FORGEJO_TOKEN` aceita o token direto, no lugar do arquivo.
+`BATUTA_FORGEJO_TOKEN` aceita o token direto, no lugar do arquivo.
 
 ### GitHub
 
@@ -139,10 +139,10 @@ gh auth login
 ```
 
 ```ini
-IAPM_GITHUB_CLI=1
+BATUTA_GITHUB_CLI=1
 ```
 
-Se preferir um token próprio, defina `IAPM_GITHUB_TOKEN` ou `IAPM_GITHUB_TOKEN_FILE`.
+Se preferir um token próprio, defina `BATUTA_GITHUB_TOKEN` ou `BATUTA_GITHUB_TOKEN_FILE`.
 
 ### Como cada parte acessa o git
 
@@ -157,7 +157,7 @@ O perfil **Claude (minha conta)** usa o login do Claude Code e consome os limite
 **Claude (API)**, cobrado por uso, preencha em `runner/.env` e reinicie o runner:
 
 ```ini
-IAPM_ANTHROPIC_API_KEY=sua-chave
+BATUTA_ANTHROPIC_API_KEY=sua-chave
 ```
 
 Os dois ficam disponíveis e você escolhe em cada conversa. O sistema nunca troca de um para o outro sozinho. O perfil da
@@ -168,17 +168,17 @@ conta é só para o seu uso: as regras da Anthropic não permitem atender outras
 Cada conta entra com um token próprio e vira uma opção no painel. Para cada uma:
 
 1. Rode `claude setup-token`. No navegador, entre com a conta desejada e copie o token.
-2. Em `runner/.env`, crie uma linha que comece com `IAPM_CLAUDE_TOKEN_`. O final é o nome que aparece no painel, só com
+2. Em `runner/.env`, crie uma linha que comece com `BATUTA_CLAUDE_TOKEN_`. O final é o nome que aparece no painel, só com
    letras sem acento, números e `_`:
 
    ```ini
-   IAPM_CLAUDE_TOKEN_PESSOAL=token-da-conta-pessoal
-   IAPM_CLAUDE_TOKEN_EMPRESA=token-da-conta-da-empresa
+   BATUTA_CLAUDE_TOKEN_PESSOAL=token-da-conta-pessoal
+   BATUTA_CLAUDE_TOKEN_EMPRESA=token-da-conta-da-empresa
    ```
 
 3. Reinicie o runner. Aparecem **Claude (pessoal)** e **Claude (empresa)**.
 
-**Claude (minha conta)** continua sendo o login desta máquina ou, se definido, o `IAPM_CLAUDE_OAUTH_TOKEN`. Você escolhe
+**Claude (minha conta)** continua sendo o login desta máquina ou, se definido, o `BATUTA_CLAUDE_OAUTH_TOKEN`. Você escolhe
 a conta em cada conversa e em cada etapa do fluxo. O sistema não troca de conta sozinho, nem quando o limite de uma acaba.
 Use isso para separar contas suas, como pessoal e empresa, e confira as regras da Anthropic: contornar os limites do
 plano com várias contas pode violá-las.
@@ -198,7 +198,7 @@ Com o isolamento, cada tarefa roda em um container que só enxerga o diretório 
    não entra no container:
 
    ```ini
-   IAPM_CLAUDE_OAUTH_TOKEN=token-gerado
+   BATUTA_CLAUDE_OAUTH_TOKEN=token-gerado
    ```
 
 3. Reinicie o runner e marque **Isolar os agentes em um container Docker** no projeto.
@@ -208,12 +208,12 @@ O usuário do runner precisa conseguir rodar `docker` sem `sudo`.
 **Outras ferramentas:** crie uma imagem a partir da padrão e informe o nome dela no projeto. Exemplo para Java:
 
 ```dockerfile
-FROM iapm-agent
+FROM batuta-agent
 RUN apt-get update && apt-get install -y --no-install-recommends default-jdk maven
 ```
 
 ```sh
-docker build -t iapm-java .
+docker build -t batuta-java .
 ```
 
 Uma imagem que não existe na máquina é baixada na primeira tarefa. Ela precisa ter `sh`, `git` e ser baseada em Debian,
@@ -237,9 +237,9 @@ modelo vira uma opção no painel. O uso é cobrado pelo provedor.
 4. Em `runner/.env`, repita a chave e liste os nomes (`model_name`) dos modelos. Reinicie o runner:
 
    ```ini
-   IAPM_LITELLM_URL=http://127.0.0.1:4000
-   IAPM_LITELLM_KEY=a-mesma-LITELLM_MASTER_KEY
-   IAPM_LITELLM_MODELS=gpt,gemini
+   BATUTA_LITELLM_URL=http://127.0.0.1:4000
+   BATUTA_LITELLM_KEY=a-mesma-LITELLM_MASTER_KEY
+   BATUTA_LITELLM_MODELS=gpt,gemini
    ```
 
 Os agentes continuam sendo o Claude Code, só que com outro modelo. A qualidade varia: escolha modelos bons em usar
@@ -254,14 +254,14 @@ horas. Prefira uma versão publicada há alguns dias.
 
 | Serviço | O que faz |
 |---|---|
-| `iapm-server` | Servidor. Volta sozinho se cair. |
-| `iapm-runner` | Runner. Só começa quando `runner/.env` existe. |
-| `iapm-backup.timer` | Backup diário do banco. |
+| `batuta-server` | Servidor. Volta sozinho se cair. |
+| `batuta-runner` | Runner. Só começa quando `runner/.env` existe. |
+| `batuta-backup.timer` | Backup diário do banco. |
 
 ```sh
-systemctl --user status iapm-server iapm-runner   # situação
-journalctl --user -u iapm-runner -f               # acompanhar os registros
-systemctl --user restart iapm-server              # reiniciar
+systemctl --user status batuta-server batuta-runner   # situação
+journalctl --user -u batuta-runner -f               # acompanhar os registros
+systemctl --user restart batuta-server              # reiniciar
 ```
 
 **Manter ligado sem sessão aberta:** os serviços param quando você sai do sistema. Para evitar isso, rode
@@ -286,26 +286,26 @@ Rode `make install` também depois de trocar a versão do Node ou de mover a pas
 Sem systemd, use dois terminais. A senha do `root` aparece no primeiro.
 
 ```sh
-make build && ./bin/iapm
+make build && ./bin/batuta
 make runner
 ```
 
 ## Backup e restauração
 
-O backup roda todo dia e guarda as 14 cópias mais recentes em `~/.local/share/iapm/backups`. `make backup` faz uma na
+O backup roda todo dia e guarda as 14 cópias mais recentes em `~/.local/share/batuta/backups`. `make backup` faz uma na
 hora. As cópias ficam no mesmo disco do banco, então copie-as para outro lugar de vez em quando.
 
-O backup contém o banco. Guarde à parte o `.env`, o `runner/.env` e a chave `~/.local/share/iapm/secret.key`. Sem essa
+O backup contém o banco. Guarde à parte o `.env`, o `runner/.env` e a chave `~/.local/share/batuta/secret.key`. Sem essa
 chave, as **Variáveis** cadastradas no painel não podem ser lidas e precisam ser gravadas de novo. Não a guarde junto com
 os backups: quem tiver os dois lê os segredos.
 
 Para restaurar, com a mesma versão do sistema que gerou a cópia. **Isso substitui os dados atuais:**
 
 ```sh
-systemctl --user stop iapm-server
-gunzip -c ~/.local/share/iapm/backups/ARQUIVO.sql.gz |
-  docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot iapm'
-systemctl --user start iapm-server
+systemctl --user stop batuta-server
+gunzip -c ~/.local/share/batuta/backups/ARQUIVO.sql.gz |
+  docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot batuta'
+systemctl --user start batuta-server
 ```
 
 ## Todas as configurações
@@ -315,51 +315,51 @@ systemctl --user start iapm-server
 | Variável | Para que serve |
 |---|---|
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | Senhas do MySQL no Docker. Só valem na criação do banco. |
-| `IAPM_DSN` | Conexão com o MySQL. Obrigatória. |
-| `IAPM_ADDR` | Endereço do painel. Padrão: `127.0.0.1:8090`. |
-| `IAPM_ROOT_PASSWORD` | Senha do `root` na primeira execução. Sem ela, uma é gerada. |
-| `IAPM_KEY_FILE` | Chave que cifra as **Variáveis**. Padrão: `~/.local/share/iapm/secret.key`, criada na primeira execução. |
-| `IAPM_SECURE_COOKIE` | `1` quando o painel é acessado por HTTPS. |
-| `IAPM_FORGEJO_URL` | Endereço do Forgejo. Precisa ser HTTPS, exceto na própria máquina. |
-| `IAPM_FORGEJO_TOKEN` ou `IAPM_FORGEJO_TOKEN_FILE` | Token do Forgejo ou o arquivo que o contém. |
-| `IAPM_GITHUB_CLI` | `1` usa o login do `gh`. |
-| `IAPM_GITHUB_TOKEN` ou `IAPM_GITHUB_TOKEN_FILE` | Token do GitHub. Tem prioridade sobre o `gh`. |
+| `BATUTA_DSN` | Conexão com o MySQL. Obrigatória. |
+| `BATUTA_ADDR` | Endereço do painel. Padrão: `127.0.0.1:8090`. |
+| `BATUTA_ROOT_PASSWORD` | Senha do `root` na primeira execução. Sem ela, uma é gerada. |
+| `BATUTA_KEY_FILE` | Chave que cifra as **Variáveis**. Padrão: `~/.local/share/batuta/secret.key`, criada na primeira execução. |
+| `BATUTA_SECURE_COOKIE` | `1` quando o painel é acessado por HTTPS. |
+| `BATUTA_FORGEJO_URL` | Endereço do Forgejo. Precisa ser HTTPS, exceto na própria máquina. |
+| `BATUTA_FORGEJO_TOKEN` ou `BATUTA_FORGEJO_TOKEN_FILE` | Token do Forgejo ou o arquivo que o contém. |
+| `BATUTA_GITHUB_CLI` | `1` usa o login do `gh`. |
+| `BATUTA_GITHUB_TOKEN` ou `BATUTA_GITHUB_TOKEN_FILE` | Token do GitHub. Tem prioridade sobre o `gh`. |
 
 ### Runner (`runner/.env`)
 
 | Variável | Para que serve |
 |---|---|
-| `IAPM_URL` | Endereço do servidor. Padrão: `http://127.0.0.1:8090`. |
-| `IAPM_RUNNER_TOKEN` | Token criado em **Ajustes**. Obrigatória. |
-| `IAPM_ROOTS` | Diretórios permitidos, separados por `:`. Obrigatória. |
-| `IAPM_WORKTREES` | Onde ficam os diretórios das tarefas. Padrão: `~/.local/share/iapm/worktrees`. |
-| `IAPM_ANTHROPIC_API_KEY` | Habilita o perfil **Claude (API)**. |
-| `IAPM_CLAUDE_OAUTH_TOKEN` | Token de `claude setup-token`. Necessário para usar a conta em tarefas isoladas. |
-| `IAPM_CLAUDE_TOKEN_<NOME>` | Outra conta do Claude, com o nome que aparece no painel. |
-| `IAPM_LITELLM_URL`, `IAPM_LITELLM_KEY` | Endereço e chave do LiteLLM. |
-| `IAPM_LITELLM_MODELS` | Modelos do LiteLLM que aparecem no painel, separados por vírgula. |
-| `IAPM_LITELLM_SANDBOX_URL` | Endereço do LiteLLM visto dos containers. Padrão: `http://litellm:4000`. |
-| `IAPM_SANDBOX_MEMORY` | Memória máxima de cada container de agente. Padrão: `6g`. |
+| `BATUTA_URL` | Endereço do servidor. Padrão: `http://127.0.0.1:8090`. |
+| `BATUTA_RUNNER_TOKEN` | Token criado em **Ajustes**. Obrigatória. |
+| `BATUTA_ROOTS` | Diretórios permitidos, separados por `:`. Obrigatória. |
+| `BATUTA_WORKTREES` | Onde ficam os diretórios das tarefas. Padrão: `~/.local/share/batuta/worktrees`. |
+| `BATUTA_ANTHROPIC_API_KEY` | Habilita o perfil **Claude (API)**. |
+| `BATUTA_CLAUDE_OAUTH_TOKEN` | Token de `claude setup-token`. Necessário para usar a conta em tarefas isoladas. |
+| `BATUTA_CLAUDE_TOKEN_<NOME>` | Outra conta do Claude, com o nome que aparece no painel. |
+| `BATUTA_LITELLM_URL`, `BATUTA_LITELLM_KEY` | Endereço e chave do LiteLLM. |
+| `BATUTA_LITELLM_MODELS` | Modelos do LiteLLM que aparecem no painel, separados por vírgula. |
+| `BATUTA_LITELLM_SANDBOX_URL` | Endereço do LiteLLM visto dos containers. Padrão: `http://litellm:4000`. |
+| `BATUTA_SANDBOX_MEMORY` | Memória máxima de cada container de agente. Padrão: `6g`. |
 
-`IAPM_BACKUPS`, definida ao rodar `make backup`, muda a pasta das cópias.
+`BATUTA_BACKUPS`, definida ao rodar `make backup`, muda a pasta das cópias.
 
 ## Problemas comuns
 
-**O painel não abre.** Veja `journalctl --user -u iapm-server -n 50`. Se o registro diz que o MySQL está indisponível,
-rode `docker compose up -d`. Se a senha foi recusada, o `IAPM_DSN` está diferente de `MYSQL_PASSWORD`.
+**O painel não abre.** Veja `journalctl --user -u batuta-server -n 50`. Se o registro diz que o MySQL está indisponível,
+rode `docker compose up -d`. Se a senha foi recusada, o `BATUTA_DSN` está diferente de `MYSQL_PASSWORD`.
 
-**O runner aparece desconectado.** Veja `journalctl --user -u iapm-runner -n 50`:
+**O runner aparece desconectado.** Veja `journalctl --user -u batuta-runner -n 50`:
 
 - `401`: o token está errado ou o runner foi revogado. Crie outro em **Ajustes**.
-- `defina IAPM_...`: falta preencher o `runner/.env`.
-- Nada no registro: `runner/.env` não existia quando o serviço tentou começar. Rode `systemctl --user start iapm-runner`.
+- `defina BATUTA_...`: falta preencher o `runner/.env`.
+- Nada no registro: `runner/.env` não existia quando o serviço tentou começar. Rode `systemctl --user start batuta-runner`.
 
 **O push ou o clone falha por permissão.** O runner não consegue digitar senhas. Se a sua chave SSH tem senha, ele
 também não enxerga o agente SSH da sua sessão gráfica. Após o login, rode:
 
 ```sh
 systemctl --user import-environment SSH_AUTH_SOCK
-systemctl --user restart iapm-runner
+systemctl --user restart batuta-runner
 ```
 
 **"O perfil de conta encontrou uma chave de API".** O Claude Code desta máquina está configurado com uma chave. O runner
@@ -370,9 +370,9 @@ para nesse caso, para não gerar cobrança sem você saber. Remova a chave da co
 
 **"O Docker não está disponível para o runner".** Confira se `docker ps` funciona sem `sudo` com o mesmo usuário.
 
-**Uma tarefa isolada para por falta de memória.** Aumente `IAPM_SANDBOX_MEMORY` e reinicie o runner.
+**Uma tarefa isolada para por falta de memória.** Aumente `BATUTA_SANDBOX_MEMORY` e reinicie o runner.
 
-**"Diretório fora de IAPM_ROOTS".** Inclua a pasta em `IAPM_ROOTS` e reinicie o runner.
+**"Diretório fora de BATUTA_ROOTS".** Inclua a pasta em `BATUTA_ROOTS` e reinicie o runner.
 
 **Um projeto mostra "Falha ao sincronizar".** A mensagem diz o motivo, em geral um token sem permissão ou o nome do
 repositório errado. O sistema tenta de novo a cada minuto.
