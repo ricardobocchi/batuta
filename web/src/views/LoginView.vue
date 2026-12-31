@@ -16,7 +16,7 @@ const login = useMutation({
   <main class="grid min-h-dvh place-items-center p-4">
     <form class="panel w-full max-w-sm space-y-5 p-8" @submit.prevent="login.mutate()">
       <img src="/icon.svg" alt="" class="size-10" />
-      <h1 class="page-title">IA Project Manager</h1>
+      <h1 class="page-title">Batuta</h1>
       <label class="block"
         ><span class="label">Usuário</span
         ><input v-model="form.username" class="field" autocomplete="username" required autofocus

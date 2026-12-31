@@ -58,7 +58,7 @@ Termine com submit_result: "changes" se houver algo que precisa ser corrigido an
 }
 
 export const instructions = (cmd: RunCommand) => `
-Você trabalha pelo IA Project Manager, na tarefa #${cmd.item.id} do projeto "${cmd.project}".
+Você trabalha pelo Batuta, um painel de tarefas para agentes de IA, na tarefa #${cmd.item.id} do projeto "${cmd.project}".
 O usuário acompanha por um dashboard, não por um terminal.
 - Quando precisar de uma decisão dele, use AskUserQuestion: a pergunta vira um alerta. Não termine a resposta com uma pergunta em texto.
 - Mantenha o quadro em dia com as ferramentas "board": use record_decision para decisões relevantes e create_task para o que surgir fora do escopo.

@@ -34,13 +34,13 @@ UNIT
 enabled=$'\n\n[Install]\nWantedBy=default.target'
 
 # Insiste até o MySQL subir, porque um serviço do usuário não pode esperar pelo Docker.
-service iapm-server.service "IA Project Manager: servidor" "StartLimitIntervalSec=0" \
+service iapm-server.service "Batuta: servidor" "StartLimitIntervalSec=0" \
   "WorkingDirectory=$root
 ExecStart=\"$root/bin/iapm\"
 Restart=on-failure
 RestartSec=5$enabled"
 
-service iapm-runner.service "IA Project Manager: runner dos agentes" \
+service iapm-runner.service "Batuta: runner dos agentes" \
   "ConditionPathExists=$root/runner/.env
 StartLimitIntervalSec=0
 After=iapm-server.service" \
@@ -52,14 +52,14 @@ RestartSec=5
 RestartPreventExitStatus=78
 TimeoutStopSec=15$enabled"
 
-service iapm-backup.service "IA Project Manager: backup do banco" "" \
+service iapm-backup.service "Batuta: backup do banco" "" \
   "Type=oneshot
 ExecStart=\"$root/deploy/backup.sh\""
 
 cat >"$units/iapm-backup.timer" <<UNIT
 # Gerado por $root/deploy/install.sh
 [Unit]
-Description=IA Project Manager: backup diário do banco
+Description=Batuta: backup diário do banco
 
 [Timer]
 OnCalendar=daily

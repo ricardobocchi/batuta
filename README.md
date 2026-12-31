@@ -1,6 +1,6 @@
-# IA Project Manager
+# Batuta
 
-Quadro kanban em que agentes de IA trabalham nas tarefas, conversam com você e registram o que fazem.
+O Batuta é um quadro kanban em que agentes de IA trabalham nas tarefas, conversam com você e registram o que fazem.
 Perguntas, pedidos de permissão e falhas de todos os projetos chegam a uma única caixa de pendências.
 
 | Pasta | O que é |

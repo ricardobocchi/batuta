@@ -46,7 +46,7 @@ const working = computed(() => items.value?.filter((i) => i.running) ?? []);
 const panelId = computed(() => Number(route.query.item) || 0);
 const isCurrentProject = (id: number) => route.path === "/" && Number(route.query.project) === id;
 watchEffect(() => {
-  document.title = `${waiting.value ? `(${waiting.value}) ` : ""}IA Project Manager`;
+  document.title = `${waiting.value ? `(${waiting.value}) ` : ""}Batuta`;
 });
 
 // desktop: no celular, abre por Ajustes; a barra inferior não comporta mais itens.
@@ -70,7 +70,7 @@ const logout = () => endSession(qc);
     <aside class="bg-sunken border-line flex shrink-0 border-t md:w-60 md:flex-col md:border-t-0 md:border-r">
       <div class="hidden items-center gap-3 px-5 pt-5 pb-4 md:flex">
         <img src="/icon.svg" alt="" class="size-7" />
-        <strong class="font-semibold tracking-tight">IA Project Manager</strong>
+        <strong class="font-semibold tracking-tight">Batuta</strong>
       </div>
       <nav class="flex flex-1 justify-around md:flex-none md:flex-col md:gap-0.5 md:px-3" aria-label="Principal">
         <RouterLink
