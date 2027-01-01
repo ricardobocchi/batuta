@@ -1,0 +1,53 @@
+# Batuta no Docker Swarm, atrás de um proxy que já cuida do HTTPS. Use deploy/swarm/deploy.sh; veja docs/swarm.md.
+services:
+  mysql:
+    image: mysql:8.4
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_DATABASE: batuta
+      MYSQL_USER: batuta
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+    secrets: [mysql_password, mysql_root_password]
+    volumes: ["mysql:/var/lib/mysql"]
+    networks: [internal]
+    stop_grace_period: 1m
+    deploy:
+      # O volume é local: em outro nó, o banco começaria vazio.
+      placement: {constraints: ["node.hostname == ${BATUTA_NODE}"]}
+      update_config: {order: stop-first}
+
+  app:
+    image: ${BATUTA_IMAGE}
+    environment:
+      BATUTA_ENV_FILE: /run/secrets/batuta_env
+      BATUTA_KEY_FILE: /run/secrets/batuta_key
+      BATUTA_SECURE_COOKIE: "1"
+      BATUTA_TRUST_PROXY: "1"
+      BATUTA_REQUIRE_2FA: "1"
+    secrets:
+      - {source: batuta_env, uid: "65532", mode: 0400}
+      - {source: batuta_key, uid: "65532", mode: 0400}
+    networks:
+      internal:
+      proxy: {aliases: [batuta]} # o nome que o proxy usa
+    read_only: true
+    cap_drop: [ALL]
+    deploy:
+      # As conexões com os runners e as telas ficam na memória: duas cópias não se enxergariam.
+      replicas: ${BATUTA_REPLICAS:-1}
+      update_config: {order: stop-first}
+
+networks:
+  internal: {driver: overlay, attachable: true} # a importação dos dados entra por aqui
+  proxy: {external: true, name: "${BATUTA_PROXY_NETWORK}"}
+
+volumes:
+  mysql:
+
+# Secrets não mudam depois de criados: o nome leva um resumo do conteúdo.
+secrets:
+  batuta_env: {file: ./secrets/batuta.env, name: "${BATUTA_STACK}_env_${HASH_ENV}"}
+  batuta_key: {file: ./secrets/secret.key, name: "${BATUTA_STACK}_key_${HASH_KEY}"}
+  mysql_password: {file: ./secrets/mysql_password, name: "${BATUTA_STACK}_mysql_${HASH_MYSQL}"}
+  mysql_root_password: {file: ./secrets/mysql_root_password, name: "${BATUTA_STACK}_root_${HASH_ROOT}"}

@@ -5,3 +5,4 @@ runner/dist/
 server/internal/webui/dist/*
 !server/internal/webui/dist/.gitkeep
 deploy/litellm/config.yaml
+deploy/swarm/secrets*/

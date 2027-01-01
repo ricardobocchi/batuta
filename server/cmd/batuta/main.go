@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 )
 
 func main() {
-	loadEnv(".env")
+	loadEnv(cmp.Or(os.Getenv("BATUTA_ENV_FILE"), ".env"))
 	dsn := os.Getenv("BATUTA_DSN")
 	if dsn == "" {
 		log.Fatal("defina BATUTA_DSN (veja o README)")

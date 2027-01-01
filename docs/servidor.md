@@ -6,6 +6,8 @@ de fora.
 
 O código continua em cada máquina e viaja pelo git.
 
+Já usa o Docker Swarm? Veja [Servidor no Docker Swarm](swarm.md).
+
 ## Requisitos
 
 - Um servidor Linux com Docker e o Compose, com uns 2 GB de memória

@@ -15,6 +15,7 @@ Perguntas, pedidos de permissão e falhas de todos os projetos chegam a uma úni
 - **[Instalação](docs/instalacao.md)**: requisitos, configuração, serviços, backup e problemas comuns
 - **[Guia de uso](docs/uso.md)**: assistente, projetos, agentes, fluxo, envio de PRs e segurança
 - **[Servidor para várias máquinas](docs/servidor.md)**: Docker, HTTPS e mudança dos dados
+- **[Servidor no Docker Swarm](docs/swarm.md)**: atrás de um proxy que já existe
 - **[Aplicativo para celular](docs/aplicativo.md)**: instalação e uso
 
 A documentação também está no painel, em **Ajuda**.
