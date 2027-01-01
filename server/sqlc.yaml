@@ -22,4 +22,8 @@ sql:
           - {column: requests.response, go_type: {import: encoding/json, type: RawMessage, pointer: true}}
           - {column: items.pr_comments, go_type: int64}
           - {column: users.password_hash, go_type: string, go_struct_tag: 'json:"-"'}
+          - {column: users.totp_secret, go_type: {type: byte, slice: true}, go_struct_tag: 'json:"-"'}
+          - {column: users.totp_step, go_type: int64, go_struct_tag: 'json:"-"'}
+          - {column: requests.pushed, go_type: bool, go_struct_tag: 'json:"-"'}
+          - {column: assistant_actions.pushed, go_type: bool, go_struct_tag: 'json:"-"'}
           - {column: runners.token_hash, go_type: string, go_struct_tag: 'json:"-"'}

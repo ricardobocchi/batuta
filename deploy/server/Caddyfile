@@ -1,0 +1,6 @@
+# HTTPS com certificado automático. O Caddy substitui o X-Forwarded-For enviado de fora.
+{$BATUTA_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy batuta:8090
+}

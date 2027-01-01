@@ -232,8 +232,13 @@ assistente só vê os nomes das variáveis.
 **Pendências** reúne tudo o que espera você, de todos os projetos: propostas do assistente, planos, perguntas,
 permissões, comentários e falhas. Dá para responder ali mesmo. O número aparece no menu e no título da aba.
 
-**Ativar notificações do navegador** avisa quando o painel está aberto em segundo plano. Com o painel fechado, não há
-aviso.
+**Ativar notificações do navegador** avisa quando um agente precisa de você, termina ou falha, mesmo com o painel
+fechado, enquanto o navegador estiver aberto. Ative em cada navegador que você usa; em **Ajustes** dá para desativar.
+
+- O navegador exige HTTPS, ou o painel aberto na própria máquina (`127.0.0.1` ou `localhost`).
+- O aviso sai 15 segundos depois do pedido: se você responder antes, ele não é enviado.
+- A entrega passa pelo serviço do navegador (Google, Mozilla, Microsoft ou Apple), com o conteúdo cifrado.
+- No Android, funciona pelo Chrome sem instalar nada. Para o aplicativo, veja [Notificações](aplicativo.md#notificações).
 
 ## Histórico e decisões
 
@@ -249,6 +254,14 @@ histórico e a aba **Decisões**, em que os agentes registram as escolhas e os m
 Um usuário desativado perde o acesso na hora. Trocar a senha encerra as outras sessões. Revogar um runner invalida o
 token dele.
 
+### Verificação em duas etapas
+
+Em **Ajustes**, ative a verificação para o login pedir também um código do seu aplicativo de autenticação. Guarde os
+códigos de recuperação: cada um permite entrar uma vez sem o celular. O root pode remover a verificação de um
+administrador. Para a do próprio root, rode `batuta reset-2fa root` na máquina do servidor.
+
+**Sair dos outros aparelhos** encerra o acesso de todos os outros navegadores e aplicativos.
+
 ## Segurança
 
 - **Quem entra no painel consegue executar código na máquina do runner.** Dê acesso só a quem você daria um terminal.
@@ -258,5 +271,5 @@ token dele.
   pergunta. O assistente ignora essas configurações, e as tarefas isoladas ignoram as de `~/.claude`.
 - **Issues e comentários são escritos por terceiros.** Os agentes são instruídos a tratá-los como dados, mas isso não é
   garantia. Desconfie de um pedido de permissão que não combina com a tarefa.
-- Mantenha o painel em `127.0.0.1` ou atrás de uma VPN. Para usar HTTPS, coloque um proxy na frente e defina
-  `BATUTA_SECURE_COOKIE=1`.
+- Mantenha o painel em `127.0.0.1` ou atrás de uma VPN. Para deixá-lo na internet, use o
+  [pacote para servidores](servidor.md), que já traz HTTPS e exige a verificação em duas etapas.

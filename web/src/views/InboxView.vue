@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import ActionCard from "../components/ActionCard.vue";
 import RequestCard from "../components/RequestCard.vue";
 import { useProposals } from "../lib/assistant";
 import { formatDate } from "../lib/labels";
-import { useRequests } from "../lib/queries";
+import { useRequests, useSave } from "../lib/queries";
+import { enableWebPush, webPush } from "../lib/webpush";
 
 const emit = defineEmits<{ open: [id: number] }>();
 const { data: requests, error } = useRequests();
@@ -20,16 +21,18 @@ const groups = computed(() =>
     .filter((g) => g.list.length),
 );
 
-const permission = ref("Notification" in window ? Notification.permission : "denied");
-const enable = async () => (permission.value = await Notification.requestPermission());
+const enable = useSave(enableWebPush);
 </script>
 
 <template>
   <div class="page space-y-8">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="page-title">Pendências</h1>
-      <button v-if="permission === 'default'" class="btn" @click="enable">Ativar notificações do navegador</button>
+      <button v-if="webPush === 'off'" class="btn" :disabled="enable.isPending.value" @click="enable.mutate(undefined)">
+        Ativar notificações do navegador
+      </button>
     </div>
+    <p v-if="enable.error.value" class="text-bad" role="alert">{{ enable.error.value.message }}</p>
     <p v-if="error" class="text-bad" role="alert">{{ error.message }}</p>
     <p v-else-if="requests && !requests.length && !proposals.length" class="text-soft">
       Nada esperando você. Perguntas e pedidos de permissão dos agentes aparecem aqui.

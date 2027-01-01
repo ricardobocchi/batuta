@@ -3,6 +3,7 @@ import { onScopeDispose, toValue, type MaybeRefOrGetter } from "vue";
 import { type Live, live } from "./activity";
 import { api } from "./api";
 import { openStream } from "./stream";
+import { webPush } from "./webpush";
 import type { AgentRequest, Forge, Item, ItemDetail, Message, Project, Runner, User } from "./types";
 
 /** Confere com o servidor mesmo que um aviso se perca. */
@@ -85,7 +86,9 @@ export function useLiveUpdates(open: (itemId: number) => void) {
     if (c.topic === "messages") void qc.invalidateQueries({ queryKey: ["messages", c.itemId] });
     else void qc.invalidateQueries({ queryKey: [c.topic] });
     if (c.topic === "items") void qc.invalidateQueries({ queryKey: ["item", c.itemId] });
-    if (c.alert && c.itemId && document.hidden && "Notification" in window && Notification.permission === "granted") {
+    // Sem a inscrição no servidor, resta avisar enquanto o painel estiver aberto em segundo plano.
+    const alone = webPush.value !== "on" && "Notification" in window && Notification.permission === "granted";
+    if (c.alert && c.itemId && document.hidden && alone) {
       const { itemId } = c;
       const n = new Notification(ALERT[c.alert.kind], { body: c.alert.title, tag: `item-${itemId}` });
       n.onclick = () => {

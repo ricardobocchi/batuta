@@ -22,6 +22,22 @@ uninstall:
 backup:
 	deploy/backup.sh
 
+# Batuta em um servidor, com HTTPS. Veja docs/servidor.md.
+.PHONY: server-up server-password export
+server-up:
+	docker compose -f deploy/server/compose.yml up -d --build
+server-password:
+	docker compose -f deploy/server/compose.yml logs batuta | grep Senha
+export:
+	deploy/export.sh
+
+# Aplicativo para celular. Requer o Flutter.
+.PHONY: app check-app
+app:
+	cd app && flutter build apk --release
+check-app:
+	cd app && dart format --output=none --set-exit-if-changed . && flutter analyze && flutter test
+
 # Imagem dos agentes isolados.
 .PHONY: sandbox litellm
 sandbox:

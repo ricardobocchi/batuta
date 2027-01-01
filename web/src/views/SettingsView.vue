@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed } from "vue";
+import NotificationSettings from "../components/NotificationSettings.vue";
 import PasswordSettings from "../components/PasswordSettings.vue";
 import RunnerSettings from "../components/RunnerSettings.vue";
+import SecuritySettings from "../components/SecuritySettings.vue";
 import UserSettings from "../components/UserSettings.vue";
 import { logout as endSession } from "../lib/session";
 import { theme, toggleTheme } from "../lib/theme";
@@ -19,6 +21,8 @@ const isRoot = computed(() => me.value?.role === "root");
     <h1 class="page-title">Ajustes</h1>
     <RunnerSettings :is-root="isRoot" />
     <UserSettings v-if="isRoot" />
+    <NotificationSettings />
+    <SecuritySettings v-if="me" :me="me" />
     <PasswordSettings />
     <section class="space-y-4">
       <h2 class="font-semibold">Aparência</h2>

@@ -22,6 +22,22 @@ WHERE s.token_hash = ? AND s.expires_at > NOW(3) AND NOT u.disabled;
 DELETE FROM user_sessions WHERE token_hash = ?;
 -- name: DeleteUserSessions :exec
 DELETE FROM user_sessions WHERE user_id = ?;
+-- name: DeleteOtherSessions :exec
+DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?;
+-- name: SetTotpSecret :exec
+UPDATE users SET totp_secret = ?, totp_step = 0 WHERE id = ? AND NOT totp_enabled;
+-- name: EnableTotp :exec
+UPDATE users SET totp_enabled = TRUE WHERE id = ?;
+-- name: ClearTotp :exec
+UPDATE users SET totp_enabled = FALSE, totp_secret = NULL, totp_step = 0 WHERE id = ?;
+-- name: UseTotpStep :execrows
+UPDATE users SET totp_step = sqlc.arg(step) WHERE id = sqlc.arg(id) AND totp_step < sqlc.arg(step);
+-- name: CreateRecoveryCode :exec
+INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?);
+-- name: UseRecoveryCode :execrows
+DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?;
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = ?;
 -- name: DeleteExpiredSessions :exec
 DELETE FROM user_sessions WHERE expires_at < NOW(3);
 
@@ -207,3 +223,25 @@ INSERT INTO variables (project_id, name, value, secret, description, updated_by)
 UPDATE variables SET project_id = ?, name = ?, value = ?, secret = ?, description = ?, updated_by = ? WHERE id = ?;
 -- name: DeleteVariable :exec
 DELETE FROM variables WHERE id = ?;
+
+-- name: SetPushAddress :exec
+UPDATE user_sessions SET push_address = ? WHERE token_hash = ?;
+-- name: SetWebPush :exec
+UPDATE user_sessions SET web_push = ? WHERE token_hash = ?;
+-- name: DeleteWebPush :exec
+UPDATE user_sessions SET web_push = NULL WHERE web_push = ?;
+-- name: ListPushTargets :many
+SELECT s.user_id, s.push_address, s.web_push FROM user_sessions s JOIN users u ON u.id = s.user_id
+WHERE (s.push_address IS NOT NULL OR s.web_push IS NOT NULL) AND s.expires_at > NOW(3) AND u.disabled = FALSE;
+-- As pendências antigas ficam de fora: elas não são novidade quando as notificações são ligadas ou voltam de uma falha.
+-- name: ListRequestsToPush :many
+SELECT r.id, r.kind, r.item_id, i.title AS item_title, p.name AS project_name
+FROM requests r JOIN items i ON i.id = r.item_id JOIN projects p ON p.id = i.project_id
+WHERE r.state = 'open' AND r.pushed = FALSE AND r.created_at >= sqlc.arg(since) AND r.created_at <= sqlc.arg(until) ORDER BY r.created_at;
+-- name: MarkRequestPushed :exec
+UPDATE requests SET pushed = TRUE WHERE id = ?;
+-- name: ListActionsToPush :many
+SELECT a.id, t.user_id FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE a.state = 'open' AND a.pushed = FALSE AND a.created_at >= sqlc.arg(since) AND a.created_at <= sqlc.arg(until) ORDER BY a.id;
+-- name: MarkActionPushed :exec
+UPDATE assistant_actions SET pushed = TRUE WHERE id = ?;

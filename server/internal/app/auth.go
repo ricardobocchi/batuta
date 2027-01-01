@@ -19,6 +19,7 @@ import (
 const (
 	cookieName = "batuta_session"
 	sessionTTL = 14 * 24 * time.Hour
+	appTTL     = 90 * 24 * time.Hour // o celular guarda o token em local protegido
 )
 
 // bcryptCost só é reduzido nos testes.
@@ -94,7 +95,7 @@ var dummyHash = sync.OnceValue(func() []byte {
 })
 
 func (a *App) login(c fiber.Ctx) error {
-	in, err := body[struct{ Username, Password string }](c)
+	in, err := body[struct{ Username, Password, Code, Client string }](c)
 	if err != nil {
 		return err
 	}
@@ -106,25 +107,59 @@ func (a *App) login(c fiber.Ctx) error {
 	if bcrypt.CompareHashAndPassword(h, []byte(in.Password)) != nil || err != nil || u.Disabled {
 		return fiber.NewError(fiber.StatusUnauthorized, "usuário ou senha incorretos")
 	}
+	if u.TotpEnabled {
+		if strings.TrimSpace(in.Code) == "" {
+			return c.JSON(fiber.Map{"needsCode": true})
+		}
+		if err := a.checkCode(c.Context(), u, in.Code); err != nil {
+			return err
+		}
+	}
 	_ = a.q.DeleteExpiredSessions(c.Context())
+	if in.Client == "app" { // o aplicativo não usa cookies: guarda o token e o envia em Authorization
+		t, _, err := a.createSession(c.Context(), u.ID, appTTL)
+		if err != nil {
+			return err
+		}
+		return c.JSON(fiber.Map{"token": t, "user": a.me(u)})
+	}
 	if err := a.startSession(c, u.ID); err != nil {
 		return err
 	}
-	return c.JSON(u)
+	return c.JSON(a.me(u))
+}
+
+type meView struct {
+	db.User
+	SetupRequired bool `json:"setupRequired"` // precisa ativar a verificação em duas etapas
+}
+
+func (a *App) me(u db.User) meView { return meView{u, a.setupRequired(u)} }
+
+func (a *App) createSession(ctx context.Context, userID int64, ttl time.Duration) (string, time.Time, error) {
+	t, exp := newToken(), time.Now().UTC().Add(ttl)
+	return t, exp, a.q.CreateUserSession(ctx, db.CreateUserSessionParams{TokenHash: hashToken(t), UserID: userID, ExpiresAt: exp})
 }
 
 func (a *App) startSession(c fiber.Ctx, userID int64) error {
-	t := newToken()
-	exp := time.Now().UTC().Add(sessionTTL)
-	if err := a.q.CreateUserSession(c.Context(), db.CreateUserSessionParams{TokenHash: hashToken(t), UserID: userID, ExpiresAt: exp}); err != nil {
+	t, exp, err := a.createSession(c.Context(), userID, sessionTTL)
+	if err != nil {
 		return err
 	}
 	c.Cookie(&fiber.Cookie{Name: cookieName, Value: t, Path: "/", Expires: exp, HTTPOnly: true, Secure: a.secureCookie, SameSite: fiber.CookieSameSiteStrictMode})
 	return nil
 }
 
+// sessionToken vem do cookie do navegador ou do cabeçalho enviado pelo aplicativo.
+func sessionToken(c fiber.Ctx) string {
+	if t, ok := strings.CutPrefix(c.Get("Authorization"), "Bearer "); ok {
+		return t
+	}
+	return c.Cookies(cookieName)
+}
+
 func (a *App) userAuth(c fiber.Ctx) error {
-	t := c.Cookies(cookieName)
+	t := sessionToken(c)
 	if t == "" {
 		return fiber.NewError(fiber.StatusUnauthorized, "faça login")
 	}
@@ -158,7 +193,7 @@ func (a *App) runnerAuth(c fiber.Ctx) error {
 
 func (a *App) logout(c fiber.Ctx) error {
 	c.Cookie(&fiber.Cookie{Name: cookieName, Path: "/", Expires: time.Unix(0, 0), HTTPOnly: true, SameSite: fiber.CookieSameSiteStrictMode})
-	if err := a.q.DeleteUserSession(c.Context(), hashToken(c.Cookies(cookieName))); err != nil {
+	if err := a.q.DeleteUserSession(c.Context(), hashToken(sessionToken(c))); err != nil {
 		return err
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -226,8 +261,9 @@ func (a *App) createUser(c fiber.Ctx) error {
 
 func (a *App) patchUser(c fiber.Ctx) error {
 	in, err := body[struct {
-		Disabled *bool
-		Password *string
+		Disabled       *bool
+		Password       *string
+		ResetTwoFactor bool
 	}](c)
 	if err != nil {
 		return err
@@ -241,6 +277,11 @@ func (a *App) patchUser(c fiber.Ctx) error {
 	}
 	if in.Password != nil {
 		if err := a.setPassword(c.Context(), u.ID, *in.Password); err != nil {
+			return err
+		}
+	}
+	if in.ResetTwoFactor {
+		if err := a.resetTwoFactor(c.Context(), u.ID); err != nil {
 			return err
 		}
 	}

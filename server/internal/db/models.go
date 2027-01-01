@@ -856,6 +856,7 @@ type AssistantAction struct {
 	Result    string                `json:"result"`
 	Reported  bool                  `json:"reported"`
 	CreatedAt time.Time             `json:"createdAt"`
+	Pushed    bool                  `json:"-"`
 }
 
 type AssistantMessage struct {
@@ -964,6 +965,11 @@ type Project struct {
 	SandboxAutoApprove bool          `json:"sandboxAutoApprove"`
 }
 
+type RecoveryCode struct {
+	UserID   int64  `json:"userId"`
+	CodeHash string `json:"codeHash"`
+}
+
 type Request struct {
 	ID         string           `json:"id"`
 	ItemID     int64            `json:"itemId"`
@@ -975,6 +981,7 @@ type Request struct {
 	AnsweredAt *time.Time       `json:"answeredAt"`
 	RunID      *string          `json:"runId"`
 	Kind       RequestsKind     `json:"kind"`
+	Pushed     bool             `json:"-"`
 }
 
 type Run struct {
@@ -1011,12 +1018,17 @@ type User struct {
 	Role         UsersRole `json:"role"`
 	Disabled     bool      `json:"disabled"`
 	CreatedAt    time.Time `json:"createdAt"`
+	TotpSecret   []byte    `json:"-"`
+	TotpEnabled  bool      `json:"totpEnabled"`
+	TotpStep     int64     `json:"-"`
 }
 
 type UserSession struct {
-	TokenHash string    `json:"tokenHash"`
-	UserID    int64     `json:"userId"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	TokenHash   string    `json:"tokenHash"`
+	UserID      int64     `json:"userId"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	PushAddress *string   `json:"pushAddress"`
+	WebPush     *string   `json:"webPush"`
 }
 
 type Variable struct {

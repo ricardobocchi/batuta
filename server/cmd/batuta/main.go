@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -39,6 +40,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	a.RequireTwoFactor = os.Getenv("BATUTA_REQUIRE_2FA") == "1"
+	a.TrustProxy = os.Getenv("BATUTA_TRUST_PROXY") == "1"
+	if a.Pusher, err = loadPusher(); err != nil {
+		log.Fatal(err)
+	}
+	if len(os.Args) > 1 {
+		if err := command(a, os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	pw, err := a.Bootstrap(context.Background(), os.Getenv("BATUTA_ROOT_PASSWORD"))
 	if err != nil {
 		log.Fatal(err)
@@ -48,6 +60,7 @@ func main() {
 	}
 	srv := a.Fiber()
 	go a.SyncLoop(context.Background())
+	go a.PushLoop(context.Background())
 	go func() {
 		ch := make(chan os.Signal, 1)
 		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
@@ -56,6 +69,29 @@ func main() {
 		os.Exit(0)
 	}()
 	log.Fatal(srv.Listen(addr))
+}
+
+// command executa uma tarefa de manutenção, em vez de iniciar o servidor.
+func command(a *app.App, args []string) error {
+	if len(args) != 2 {
+		args = []string{"", ""}
+	}
+	switch args[0] {
+	case "reset-2fa":
+		if err := a.ResetTwoFactor(context.Background(), args[1]); err != nil {
+			return err
+		}
+		log.Printf("verificação em duas etapas desativada para %s", args[1])
+	case "test-push":
+		n, err := a.TestPush(context.Background(), args[1])
+		if err != nil {
+			return err
+		}
+		log.Printf("notificação de teste entregue a %d aparelho(s) ou navegador(es) de %s", n, args[1])
+	default:
+		return errors.New("uso: batuta [reset-2fa <usuário> | test-push <usuário>]")
+	}
+	return nil
 }
 
 // loadEnv lê KEY=valor sem interpretar o conteúdo; o ambiente tem prioridade.
@@ -122,6 +158,24 @@ func loadForges() (app.Forges, error) {
 		}
 	}
 	return forges, nil
+}
+
+func loadPusher() (*app.Pusher, error) {
+	p := app.Pusher{URL: strings.TrimRight(os.Getenv("BATUTA_PUSH_URL"), "/"), Channel: os.Getenv("BATUTA_PUSH_CHANNEL"), AppID: os.Getenv("BATUTA_PUSH_APP")}
+	if p.URL == "" {
+		return nil, nil
+	}
+	if p.AppID == "" {
+		p.AppID = "br.com.batuta.batuta"
+	}
+	var err error
+	if p.Key, err = secret("BATUTA_PUSH_KEY"); err != nil {
+		return nil, err
+	}
+	if p.Key == "" || p.Channel == "" {
+		return nil, errors.New("BATUTA_PUSH_URL precisa de BATUTA_PUSH_KEY e BATUTA_PUSH_CHANNEL")
+	}
+	return &p, nil
 }
 
 // secret lê NOME ou, para não duplicar credenciais, o arquivo indicado em NOME_FILE.

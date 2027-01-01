@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
-import { reactive } from "vue";
+import { nextTick, reactive, ref } from "vue";
 import { api } from "../lib/api";
 import type { User } from "../lib/types";
 
 const qc = useQueryClient();
-const form = reactive({ username: "", password: "" });
+const form = reactive({ username: "", password: "", code: "" });
+const needsCode = ref(false);
+const codeField = ref<HTMLInputElement>();
 const login = useMutation({
-  mutationFn: () => api<User>("POST", "/login", form),
-  onSuccess: (u) => qc.setQueryData(["me"], u),
+  mutationFn: () => api<User | { needsCode: true }>("POST", "/login", form),
+  onSuccess: async (r) => {
+    if (!("needsCode" in r)) return void qc.setQueryData(["me"], r);
+    needsCode.value = true;
+    await nextTick();
+    codeField.value?.focus();
+  },
 });
 </script>
 
@@ -25,6 +32,11 @@ const login = useMutation({
         ><span class="label">Senha</span
         ><input v-model="form.password" class="field" type="password" autocomplete="current-password" required
       /></label>
+      <label v-if="needsCode" class="block"
+        ><span class="label">Código do aplicativo de autenticação</span
+        ><input ref="codeField" v-model="form.code" class="field" autocomplete="one-time-code" required />
+        <span class="text-soft mt-1 block text-xs">Sem o celular, use um código de recuperação.</span></label
+      >
       <p v-if="login.error.value" class="text-bad" role="alert">{{ login.error.value.message }}</p>
       <button class="btn btn-main w-full" :disabled="login.isPending.value">Entrar</button>
     </form>

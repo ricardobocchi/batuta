@@ -71,7 +71,7 @@ func (a *App) stream(c fiber.Ctx) error {
 	c.Set("Content-Type", "text/event-stream")
 	c.Set("Cache-Control", "no-cache")
 	c.Set("X-Accel-Buffering", "no")
-	token := hashToken(c.Cookies(cookieName))
+	token := hashToken(sessionToken(c))
 	me := user(c).ID
 	ch := a.bus.subscribe()
 	return c.SendStreamWriter(func(w *bufio.Writer) {

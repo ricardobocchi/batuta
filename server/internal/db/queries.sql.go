@@ -135,6 +135,15 @@ func (q *Queries) CancelUserActions(ctx context.Context, userID int64) error {
 	return err
 }
 
+const clearTotp = `-- name: ClearTotp :exec
+UPDATE users SET totp_enabled = FALSE, totp_secret = NULL, totp_step = 0 WHERE id = ?
+`
+
+func (q *Queries) ClearTotp(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, clearTotp, id)
+	return err
+}
+
 const countLinkedItems = `-- name: CountLinkedItems :one
 SELECT COUNT(*) FROM items WHERE project_id = ? AND (issue_number IS NOT NULL OR pr_number IS NOT NULL)
 `
@@ -359,6 +368,20 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (i
 	return result.LastInsertId()
 }
 
+const createRecoveryCode = `-- name: CreateRecoveryCode :exec
+INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?)
+`
+
+type CreateRecoveryCodeParams struct {
+	UserID   int64  `json:"userId"`
+	CodeHash string `json:"codeHash"`
+}
+
+func (q *Queries) CreateRecoveryCode(ctx context.Context, arg CreateRecoveryCodeParams) error {
+	_, err := q.db.ExecContext(ctx, createRecoveryCode, arg.UserID, arg.CodeHash)
+	return err
+}
+
 const createRequest = `-- name: CreateRequest :execrows
 INSERT IGNORE INTO requests (id, item_id, run_id, kind, payload) VALUES (?, ?, ?, ?, ?)
 `
@@ -545,6 +568,29 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context) error {
 	return err
 }
 
+const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
+DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?
+`
+
+type DeleteOtherSessionsParams struct {
+	UserID    int64  `json:"userId"`
+	TokenHash string `json:"tokenHash"`
+}
+
+func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOtherSessions, arg.UserID, arg.TokenHash)
+	return err
+}
+
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = ?
+`
+
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteRecoveryCodes, userID)
+	return err
+}
+
 const deleteUserSession = `-- name: DeleteUserSession :exec
 DELETE FROM user_sessions WHERE token_hash = ?
 `
@@ -572,6 +618,15 @@ func (q *Queries) DeleteVariable(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteWebPush = `-- name: DeleteWebPush :exec
+UPDATE user_sessions SET web_push = NULL WHERE web_push = ?
+`
+
+func (q *Queries) DeleteWebPush(ctx context.Context, webPush *string) error {
+	_, err := q.db.ExecContext(ctx, deleteWebPush, webPush)
+	return err
+}
+
 const dismissItemNotices = `-- name: DismissItemNotices :exec
 UPDATE requests SET state = 'cancelled' WHERE item_id = ? AND state = 'open' AND kind IN ('failure','finished','comment')
 `
@@ -595,6 +650,15 @@ func (q *Queries) EarlierPendingActions(ctx context.Context, arg EarlierPendingA
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const enableTotp = `-- name: EnableTotp :exec
+UPDATE users SET totp_enabled = TRUE WHERE id = ?
+`
+
+func (q *Queries) EnableTotp(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, enableTotp, id)
+	return err
 }
 
 const endRun = `-- name: EndRun :execrows
@@ -736,7 +800,7 @@ func (q *Queries) GetProject(ctx context.Context, id int64) (Project, error) {
 }
 
 const getRequest = `-- name: GetRequest :one
-SELECT id, item_id, payload, state, response, answered_by, created_at, answered_at, run_id, kind FROM requests WHERE id = ?
+SELECT id, item_id, payload, state, response, answered_by, created_at, answered_at, run_id, kind, pushed FROM requests WHERE id = ?
 `
 
 func (q *Queries) GetRequest(ctx context.Context, id string) (Request, error) {
@@ -753,6 +817,7 @@ func (q *Queries) GetRequest(ctx context.Context, id string) (Request, error) {
 		&i.AnsweredAt,
 		&i.RunID,
 		&i.Kind,
+		&i.Pushed,
 	)
 	return i, err
 }
@@ -803,7 +868,7 @@ func (q *Queries) GetRunnerByToken(ctx context.Context, tokenHash string) (Runne
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.username, u.password_hash, u.role, u.disabled, u.created_at FROM user_sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.username, u.password_hash, u.role, u.disabled, u.created_at, u.totp_secret, u.totp_enabled, u.totp_step FROM user_sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = ? AND s.expires_at > NOW(3) AND NOT u.disabled
 `
 
@@ -817,6 +882,9 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash string) (User, e
 		&i.Role,
 		&i.Disabled,
 		&i.CreatedAt,
+		&i.TotpSecret,
+		&i.TotpEnabled,
+		&i.TotpStep,
 	)
 	return i, err
 }
@@ -844,7 +912,7 @@ func (q *Queries) GetTurn(ctx context.Context, id string) (AssistantTurn, error)
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, username, password_hash, role, disabled, created_at FROM users WHERE id = ?
+SELECT id, username, password_hash, role, disabled, created_at, totp_secret, totp_enabled, totp_step FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
@@ -857,12 +925,15 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.Role,
 		&i.Disabled,
 		&i.CreatedAt,
+		&i.TotpSecret,
+		&i.TotpEnabled,
+		&i.TotpStep,
 	)
 	return i, err
 }
 
 const getUserByName = `-- name: GetUserByName :one
-SELECT id, username, password_hash, role, disabled, created_at FROM users WHERE username = ?
+SELECT id, username, password_hash, role, disabled, created_at, totp_secret, totp_enabled, totp_step FROM users WHERE username = ?
 `
 
 func (q *Queries) GetUserByName(ctx context.Context, username string) (User, error) {
@@ -875,6 +946,9 @@ func (q *Queries) GetUserByName(ctx context.Context, username string) (User, err
 		&i.Role,
 		&i.Disabled,
 		&i.CreatedAt,
+		&i.TotpSecret,
+		&i.TotpEnabled,
+		&i.TotpStep,
 	)
 	return i, err
 }
@@ -1032,7 +1106,7 @@ func (q *Queries) LinkIssue(ctx context.Context, arg LinkIssueParams) error {
 }
 
 const listActions = `-- name: ListActions :many
-SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at, a.pushed FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
 WHERE t.user_id = ? AND NOT t.archived ORDER BY a.id
 `
 
@@ -1054,7 +1128,46 @@ func (q *Queries) ListActions(ctx context.Context, userID int64) ([]AssistantAct
 			&i.Result,
 			&i.Reported,
 			&i.CreatedAt,
+			&i.Pushed,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActionsToPush = `-- name: ListActionsToPush :many
+SELECT a.id, t.user_id FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+WHERE a.state = 'open' AND a.pushed = FALSE AND a.created_at >= ? AND a.created_at <= ? ORDER BY a.id
+`
+
+type ListActionsToPushParams struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+}
+
+type ListActionsToPushRow struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"userId"`
+}
+
+func (q *Queries) ListActionsToPush(ctx context.Context, arg ListActionsToPushParams) ([]ListActionsToPushRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActionsToPush, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActionsToPushRow{}
+	for rows.Next() {
+		var i ListActionsToPushRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1379,7 +1492,7 @@ func (q *Queries) ListOpenPRItems(ctx context.Context, projectID int64) ([]Item,
 }
 
 const listOpenRequests = `-- name: ListOpenRequests :many
-SELECT r.id, r.item_id, r.payload, r.state, r.response, r.answered_by, r.created_at, r.answered_at, r.run_id, r.kind, i.title AS item_title, i.project_id, p.name AS project_name
+SELECT r.id, r.item_id, r.payload, r.state, r.response, r.answered_by, r.created_at, r.answered_at, r.run_id, r.kind, r.pushed, i.title AS item_title, i.project_id, p.name AS project_name
 FROM requests r JOIN items i ON i.id = r.item_id JOIN projects p ON p.id = i.project_id
 WHERE r.state = 'open' ORDER BY r.created_at
 `
@@ -1395,6 +1508,7 @@ type ListOpenRequestsRow struct {
 	AnsweredAt  *time.Time       `json:"answeredAt"`
 	RunID       *string          `json:"runId"`
 	Kind        RequestsKind     `json:"kind"`
+	Pushed      bool             `json:"-"`
 	ItemTitle   string           `json:"itemTitle"`
 	ProjectID   int64            `json:"projectId"`
 	ProjectName string           `json:"projectName"`
@@ -1420,6 +1534,7 @@ func (q *Queries) ListOpenRequests(ctx context.Context) ([]ListOpenRequestsRow, 
 			&i.AnsweredAt,
 			&i.RunID,
 			&i.Kind,
+			&i.Pushed,
 			&i.ItemTitle,
 			&i.ProjectID,
 			&i.ProjectName,
@@ -1503,6 +1618,89 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.Sandbox,
 			&i.SandboxImage,
 			&i.SandboxAutoApprove,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPushTargets = `-- name: ListPushTargets :many
+SELECT s.user_id, s.push_address, s.web_push FROM user_sessions s JOIN users u ON u.id = s.user_id
+WHERE (s.push_address IS NOT NULL OR s.web_push IS NOT NULL) AND s.expires_at > NOW(3) AND u.disabled = FALSE
+`
+
+type ListPushTargetsRow struct {
+	UserID      int64   `json:"userId"`
+	PushAddress *string `json:"pushAddress"`
+	WebPush     *string `json:"webPush"`
+}
+
+func (q *Queries) ListPushTargets(ctx context.Context) ([]ListPushTargetsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPushTargets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPushTargetsRow{}
+	for rows.Next() {
+		var i ListPushTargetsRow
+		if err := rows.Scan(&i.UserID, &i.PushAddress, &i.WebPush); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequestsToPush = `-- name: ListRequestsToPush :many
+SELECT r.id, r.kind, r.item_id, i.title AS item_title, p.name AS project_name
+FROM requests r JOIN items i ON i.id = r.item_id JOIN projects p ON p.id = i.project_id
+WHERE r.state = 'open' AND r.pushed = FALSE AND r.created_at >= ? AND r.created_at <= ? ORDER BY r.created_at
+`
+
+type ListRequestsToPushParams struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+}
+
+type ListRequestsToPushRow struct {
+	ID          string       `json:"id"`
+	Kind        RequestsKind `json:"kind"`
+	ItemID      int64        `json:"itemId"`
+	ItemTitle   string       `json:"itemTitle"`
+	ProjectName string       `json:"projectName"`
+}
+
+// As pendências antigas ficam de fora: elas não são novidade quando as notificações são ligadas ou voltam de uma falha.
+func (q *Queries) ListRequestsToPush(ctx context.Context, arg ListRequestsToPushParams) ([]ListRequestsToPushRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRequestsToPush, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRequestsToPushRow{}
+	for rows.Next() {
+		var i ListRequestsToPushRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ItemID,
+			&i.ItemTitle,
+			&i.ProjectName,
 		); err != nil {
 			return nil, err
 		}
@@ -1616,7 +1814,7 @@ func (q *Queries) ListTurnMessages(ctx context.Context, userID int64) ([]Assista
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, password_hash, role, disabled, created_at FROM users ORDER BY username
+SELECT id, username, password_hash, role, disabled, created_at, totp_secret, totp_enabled, totp_step FROM users ORDER BY username
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -1635,6 +1833,9 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Role,
 			&i.Disabled,
 			&i.CreatedAt,
+			&i.TotpSecret,
+			&i.TotpEnabled,
+			&i.TotpStep,
 		); err != nil {
 			return nil, err
 		}
@@ -1686,7 +1887,7 @@ func (q *Queries) ListVariables(ctx context.Context) ([]Variable, error) {
 }
 
 const lockAction = `-- name: LockAction :one
-SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
+SELECT a.id, a.turn_id, a.kind, a.args, a.state, a.result, a.reported, a.created_at, a.pushed FROM assistant_actions a JOIN assistant_turns t ON t.id = a.turn_id
 WHERE a.id = ? AND t.user_id = ? AND NOT t.archived FOR UPDATE
 `
 
@@ -1707,6 +1908,7 @@ func (q *Queries) LockAction(ctx context.Context, arg LockActionParams) (Assista
 		&i.Result,
 		&i.Reported,
 		&i.CreatedAt,
+		&i.Pushed,
 	)
 	return i, err
 }
@@ -1791,12 +1993,30 @@ func (q *Queries) LockProject(ctx context.Context, id int64) (Project, error) {
 	return i, err
 }
 
+const markActionPushed = `-- name: MarkActionPushed :exec
+UPDATE assistant_actions SET pushed = TRUE WHERE id = ?
+`
+
+func (q *Queries) MarkActionPushed(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, markActionPushed, id)
+	return err
+}
+
 const markActionReported = `-- name: MarkActionReported :exec
 UPDATE assistant_actions SET reported = TRUE WHERE id = ?
 `
 
 func (q *Queries) MarkActionReported(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, markActionReported, id)
+	return err
+}
+
+const markRequestPushed = `-- name: MarkRequestPushed :exec
+UPDATE requests SET pushed = TRUE WHERE id = ?
+`
+
+func (q *Queries) MarkRequestPushed(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, markRequestPushed, id)
 	return err
 }
 
@@ -1915,6 +2135,20 @@ func (q *Queries) SetItemPR(ctx context.Context, arg SetItemPRParams) error {
 	return err
 }
 
+const setPushAddress = `-- name: SetPushAddress :exec
+UPDATE user_sessions SET push_address = ? WHERE token_hash = ?
+`
+
+type SetPushAddressParams struct {
+	PushAddress *string `json:"pushAddress"`
+	TokenHash   string  `json:"tokenHash"`
+}
+
+func (q *Queries) SetPushAddress(ctx context.Context, arg SetPushAddressParams) error {
+	_, err := q.db.ExecContext(ctx, setPushAddress, arg.PushAddress, arg.TokenHash)
+	return err
+}
+
 const setRunSession = `-- name: SetRunSession :exec
 UPDATE runs SET sdk_session_id = ? WHERE id = ?
 `
@@ -1941,6 +2175,20 @@ type SetRunVerdictParams struct {
 
 func (q *Queries) SetRunVerdict(ctx context.Context, arg SetRunVerdictParams) error {
 	_, err := q.db.ExecContext(ctx, setRunVerdict, arg.Verdict, arg.Report, arg.ID)
+	return err
+}
+
+const setTotpSecret = `-- name: SetTotpSecret :exec
+UPDATE users SET totp_secret = ?, totp_step = 0 WHERE id = ? AND NOT totp_enabled
+`
+
+type SetTotpSecretParams struct {
+	TotpSecret []byte `json:"-"`
+	ID         int64  `json:"id"`
+}
+
+func (q *Queries) SetTotpSecret(ctx context.Context, arg SetTotpSecretParams) error {
+	_, err := q.db.ExecContext(ctx, setTotpSecret, arg.TotpSecret, arg.ID)
 	return err
 }
 
@@ -1983,6 +2231,20 @@ type SetUserPasswordParams struct {
 
 func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error {
 	_, err := q.db.ExecContext(ctx, setUserPassword, arg.PasswordHash, arg.ID)
+	return err
+}
+
+const setWebPush = `-- name: SetWebPush :exec
+UPDATE user_sessions SET web_push = ? WHERE token_hash = ?
+`
+
+type SetWebPushParams struct {
+	WebPush   *string `json:"webPush"`
+	TokenHash string  `json:"tokenHash"`
+}
+
+func (q *Queries) SetWebPush(ctx context.Context, arg SetWebPushParams) error {
+	_, err := q.db.ExecContext(ctx, setWebPush, arg.WebPush, arg.TokenHash)
 	return err
 }
 
@@ -2155,4 +2417,38 @@ func (q *Queries) UpdateVariable(ctx context.Context, arg UpdateVariableParams) 
 		arg.ID,
 	)
 	return err
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?
+`
+
+type UseRecoveryCodeParams struct {
+	UserID   int64  `json:"userId"`
+	CodeHash string `json:"codeHash"`
+}
+
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, useRecoveryCode, arg.UserID, arg.CodeHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const useTotpStep = `-- name: UseTotpStep :execrows
+UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?
+`
+
+type UseTotpStepParams struct {
+	Step int64 `json:"-"`
+	ID   int64 `json:"id"`
+}
+
+func (q *Queries) UseTotpStep(ctx context.Context, arg UseTotpStepParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, useTotpStep, arg.Step, arg.ID, arg.Step)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

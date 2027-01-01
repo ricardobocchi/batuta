@@ -100,7 +100,8 @@ Em **Ajustes**, o runner deve aparecer como **Conectado**. Siga para o [guia de 
 
 ### Runner em outra máquina
 
-Copie a pasta `runner/` para lá, rode `npm ci` e aponte `BATUTA_URL` para o servidor. Por padrão, o servidor só atende na
+Copie a pasta `runner/` para lá, rode `npm ci` e aponte `BATUTA_URL` para o servidor. Para usar várias
+máquinas no dia a dia, veja [Servidor para várias máquinas](servidor.md). Por padrão, o servidor só atende na
 própria máquina. Alcance-o por uma VPN ou por um túnel SSH, por exemplo:
 
 ```sh
@@ -320,10 +321,16 @@ systemctl --user start batuta-server
 | `BATUTA_ROOT_PASSWORD` | Senha do `root` na primeira execução. Sem ela, uma é gerada. |
 | `BATUTA_KEY_FILE` | Chave que cifra as **Variáveis**. Padrão: `~/.local/share/batuta/secret.key`, criada na primeira execução. |
 | `BATUTA_SECURE_COOKIE` | `1` quando o painel é acessado por HTTPS. |
+| `BATUTA_REQUIRE_2FA` | `1` exige a verificação em duas etapas de todos os usuários. |
+| `BATUTA_TRUST_PROXY` | `1` quando há um proxy na frente, na mesma rede privada. Ele precisa substituir o `X-Forwarded-For`. |
 | `BATUTA_FORGEJO_URL` | Endereço do Forgejo. Precisa ser HTTPS, exceto na própria máquina. |
 | `BATUTA_FORGEJO_TOKEN` ou `BATUTA_FORGEJO_TOKEN_FILE` | Token do Forgejo ou o arquivo que o contém. |
 | `BATUTA_GITHUB_CLI` | `1` usa o login do `gh`. |
 | `BATUTA_GITHUB_TOKEN` ou `BATUTA_GITHUB_TOKEN_FILE` | Token do GitHub. Tem prioridade sobre o `gh`. |
+| `BATUTA_PUSH_URL` | Servidor das [notificações no celular](aplicativo.md#notificações). Vazio: desligadas. |
+| `BATUTA_PUSH_CHANNEL` | Canal de envio. O nome só pode ter algarismos. |
+| `BATUTA_PUSH_KEY` ou `BATUTA_PUSH_KEY_FILE` | Chave de API da conta no servidor de notificações. |
+| `BATUTA_PUSH_APP` | ID do app no servidor de notificações. Padrão: `br.com.batuta.batuta`. |
 
 ### Runner (`runner/.env`)
 

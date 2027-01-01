@@ -37,10 +37,24 @@ type App struct {
 	sync         *syncer
 	vault        cipher.AEAD // cifra as variáveis dos agentes
 	delivering   sync.Map    // tarefas com envio em andamento
+	failures     failures    // códigos de verificação incorretos
+	vapid        vapid
+	webPushed    map[string]bool // já avisadas nos navegadores, à espera do envio aos aplicativos; só o PushLoop usa
+
+	webPushAllowed func(endpoint string) bool // só os testes trocam
+
+	// Definidos antes de Fiber().
+	Pusher           *Pusher // nil: sem notificações no celular
+	RequireTwoFactor bool    // ninguém usa o painel sem a verificação em duas etapas
+	TrustProxy       bool    // o IP do cliente vem no X-Forwarded-For de um proxy na rede privada
 }
 
 func New(ctx context.Context, dsn string, secureCookie bool, forges Forges, key []byte) (*App, error) {
 	vault, err := newVault(key)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := newVapid(key)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +84,7 @@ func New(ctx context.Context, dsn string, secureCookie bool, forges Forges, key 
 	if err := q.FailInterruptedActions(ctx); err != nil {
 		return nil, err
 	}
-	return &App{sql: conn, q: q, secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, vault: vault, sync: &syncer{status: map[int64]syncStatus{}}}, nil
+	return &App{sql: conn, q: q, secureCookie: secureCookie, bus: newBus(), hub: newHub(), forges: forges, vault: vault, sync: &syncer{status: map[int64]syncStatus{}}, failures: failures{at: map[int64][]time.Time{}}, vapid: keys, webPushed: map[string]bool{}, webPushAllowed: webPushAllowed}, nil
 }
 
 func (a *App) Close() { a.sql.Close() }
@@ -129,7 +143,12 @@ func body[T any](c fiber.Ctx) (T, error) {
 
 func (a *App) Fiber() *fiber.App {
 	// Immutable: valores do ctx continuam válidos nas goroutines de SSE/WebSocket.
-	f := fiber.New(fiber.Config{ErrorHandler: errorHandler, Immutable: true, BodyLimit: 2 << 20})
+	cfg := fiber.Config{ErrorHandler: errorHandler, Immutable: true, BodyLimit: 2 << 20}
+	if a.TrustProxy {
+		cfg.TrustProxy, cfg.ProxyHeader, cfg.EnableIPValidation = true, fiber.HeaderXForwardedFor, true
+		cfg.TrustProxyConfig = fiber.TrustProxyConfig{Loopback: true, Private: true}
+	}
+	f := fiber.New(cfg)
 	f.Use(recover.New())
 	f.Use(func(c fiber.Ctx) error {
 		c.Set("X-Frame-Options", "DENY")
@@ -148,8 +167,16 @@ func (a *App) Fiber() *fiber.App {
 	api.Post("/login", loginLimiter(), a.login)
 	u := api.Group("", a.userAuth)
 	u.Post("/logout", a.logout)
-	u.Get("/me", func(c fiber.Ctx) error { return c.JSON(user(c)) })
+	u.Get("/me", func(c fiber.Ctx) error { return c.JSON(a.me(user(c))) })
 	u.Post("/me/password", a.changePassword)
+	u.Post("/me/2fa/setup", a.setupTwoFactor)
+	u.Post("/me/2fa/enable", a.enableTwoFactor)
+	u.Post("/me/2fa/disable", a.disableTwoFactor)
+	u.Post("/me/sessions/end-others", a.endOtherSessions)
+	u.Use(a.requireTwoFactor)
+	u.Post("/me/push", a.registerPush)
+	u.Get("/me/webpush", a.webPushKey)
+	u.Post("/me/webpush", a.registerWebPush)
 	u.Get("/stream", a.stream)
 
 	u.Get("/config", func(c fiber.Ctx) error {

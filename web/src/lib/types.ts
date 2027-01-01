@@ -9,6 +9,9 @@ export interface User {
   username: string;
   role: "root" | "admin";
   disabled: boolean;
+  totpEnabled: boolean;
+  /** O servidor exige a verificação em duas etapas, e falta ativá-la. */
+  setupRequired?: boolean;
 }
 export interface Runner {
   id: number;

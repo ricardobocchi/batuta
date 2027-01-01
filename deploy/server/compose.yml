@@ -1,0 +1,49 @@
+# Batuta em um servidor: banco, painel e HTTPS. Veja docs/servidor.md.
+name: batuta-server
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: batuta
+      MYSQL_USER: batuta
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?rode deploy/server/setup.sh}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?rode deploy/server/setup.sh}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    volumes: ["mysql:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -ubatuta batuta -e 'SELECT 1'"]
+      interval: 3s
+      retries: 60
+
+  batuta:
+    build: {context: ../.., dockerfile: deploy/server/Dockerfile}
+    restart: unless-stopped
+    depends_on: {mysql: {condition: service_healthy}}
+    environment:
+      BATUTA_DSN: batuta:${MYSQL_PASSWORD}@tcp(mysql:3306)/batuta?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
+      BATUTA_SECURE_COOKIE: "1"
+      BATUTA_TRUST_PROXY: "1"
+      BATUTA_REQUIRE_2FA: "1"
+      BATUTA_FORGEJO_URL: ${BATUTA_FORGEJO_URL:-}
+      BATUTA_FORGEJO_TOKEN: ${BATUTA_FORGEJO_TOKEN:-}
+      BATUTA_GITHUB_TOKEN: ${BATUTA_GITHUB_TOKEN:-}
+      BATUTA_PUSH_URL: ${BATUTA_PUSH_URL:-}
+      BATUTA_PUSH_CHANNEL: ${BATUTA_PUSH_CHANNEL:-}
+      BATUTA_PUSH_KEY: ${BATUTA_PUSH_KEY:-}
+    volumes: ["data:/data"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [batuta]
+    environment: {BATUTA_DOMAIN: "${BATUTA_DOMAIN:?rode deploy/server/setup.sh}"}
+    ports: ["${BATUTA_HTTP_PORT:-80}:80", "${BATUTA_HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro,Z", "caddy:/data"]
+volumes:
+  mysql:
+  data:
+  caddy:

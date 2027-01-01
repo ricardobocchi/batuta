@@ -13,7 +13,7 @@ import {
   Sun,
 } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { type Component, computed, watchEffect } from "vue";
+import { type Component, computed, onScopeDispose, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useProposals } from "../lib/assistant";
 import { ROLE_WORKING } from "../lib/labels";
@@ -22,6 +22,7 @@ import { useItems, useLiveUpdates, useProjects, useRequests } from "../lib/queri
 import { logout as endSession } from "../lib/session";
 import { theme, toggleTheme } from "../lib/theme";
 import { isBlocking, type User } from "../lib/types";
+import { onNotificationClick, syncWebPush } from "../lib/webpush";
 import ItemPanel from "./ItemPanel.vue";
 
 defineProps<{ me: User }>();
@@ -31,6 +32,8 @@ const qc = useQueryClient();
 
 const openItem = (id?: number) => void router.push({ query: { ...route.query, item: id } });
 useLiveUpdates(openItem);
+onScopeDispose(onNotificationClick((url) => void router.push(url)));
+syncWebPush().catch(() => undefined); // fica desligada, e Ajustes oferece ativar de novo
 
 const { data: projects } = useProjects();
 const active = computed(() => projects.value?.filter((p) => !p.archived) ?? []);

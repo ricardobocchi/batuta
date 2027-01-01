@@ -9,6 +9,7 @@ const { data: users } = useQuery({ queryKey: ["users"], queryFn: () => api<User[
 const form = reactive({ username: "", password: "" });
 const create = useSave(() => api("POST", "/users", form), "users");
 const toggle = useSave((u: User) => api("PATCH", `/users/${u.id}`, { disabled: !u.disabled }), "users");
+const reset = useSave((u: User) => api("PATCH", `/users/${u.id}`, { resetTwoFactor: true }), "users");
 const add = () => create.mutate(undefined, { onSuccess: () => Object.assign(form, { username: "", password: "" }) });
 </script>
 
@@ -26,6 +27,9 @@ const add = () => create.mutate(undefined, { onSuccess: () => Object.assign(form
             >, {{ u.role === "root" ? "root" : "administrador" }}{{ u.disabled ? ", desativado" : "" }}</span
           ></span
         >
+        <button v-if="u.role !== 'root' && u.totpEnabled" class="btn" @click="reset.mutate(u)">
+          Remover duas etapas
+        </button>
         <button v-if="u.role !== 'root'" class="btn" @click="toggle.mutate(u)">
           {{ u.disabled ? "Reativar" : "Desativar" }}
         </button>
@@ -45,8 +49,8 @@ const add = () => create.mutate(undefined, { onSuccess: () => Object.assign(form
       />
       <button class="btn whitespace-nowrap" :disabled="create.isPending.value">Criar administrador</button>
     </form>
-    <p v-if="create.error.value || toggle.error.value" class="text-bad" role="alert">
-      {{ (create.error.value ?? toggle.error.value)?.message }}
+    <p v-if="create.error.value || toggle.error.value || reset.error.value" class="text-bad" role="alert">
+      {{ (create.error.value ?? toggle.error.value ?? reset.error.value)?.message }}
     </p>
   </section>
 </template>

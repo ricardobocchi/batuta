@@ -1,10 +1,17 @@
 import MarkdownIt from "markdown-it";
+import app from "../../../docs/aplicativo.md?raw";
 import install from "../../../docs/instalacao.md?raw";
+import server from "../../../docs/servidor.md?raw";
 import usage from "../../../docs/uso.md?raw";
 
-const DOCS = { uso: usage, instalacao: install };
+const DOCS = { uso: usage, instalacao: install, servidor: server, aplicativo: app };
 export type DocId = keyof typeof DOCS;
-export const DOC_TITLE: Record<DocId, string> = { uso: "Guia de uso", instalacao: "Instalação" };
+export const DOC_TITLE: Record<DocId, string> = {
+  uso: "Guia de uso",
+  instalacao: "Instalação",
+  servidor: "Servidor",
+  aplicativo: "Aplicativo",
+};
 export const isDoc = (id: unknown): id is DocId => typeof id === "string" && id in DOCS;
 
 /** As mesmas âncoras do Forgejo e do GitHub, para um link servir nos dois lugares. */
