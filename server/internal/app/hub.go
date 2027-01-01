@@ -104,7 +104,7 @@ func (h *hub) drop(id int64, rc *runnerConn) {
 // inbound são as mensagens do runner. ID é único por envio e serve para ack e idempotência.
 type inbound struct {
 	gitResult
-	T         string          `json:"t"` // hello | message | request | session | result | git_result
+	T         string          `json:"t"` // hello | message | request | session | result | unread | live | git_result
 	ID        string          `json:"id"`
 	RunID     string          `json:"runId"`
 	Profiles  []string        `json:"profiles"`
@@ -171,6 +171,14 @@ func (a *App) runnerWS() fiber.Handler {
 			alive()
 			if m.T == "git_result" { // sem ack: quem pediu já desistiu ou está esperando
 				rc.resolve(m.ID, m.gitResult)
+				continue
+			}
+			if m.T == "live" { // sem ack: a próxima atualização substitui esta
+				if run, err := a.q.GetRun(bg, m.RunID); err == nil && run.RunnerID == r.ID && run.State == db.RunsStateRunning {
+					a.bus.publish(change{Topic: "live", ItemID: run.ItemID, Live: &live{Kind: m.Kind, Text: m.Body}})
+				} else if turn, err := a.q.GetTurn(bg, m.RunID); err == nil && turn.RunnerID == r.ID && turn.State == db.AssistantTurnsStateRunning {
+					a.bus.publish(change{Topic: "live", onlyTo: turn.UserID, Live: &live{Kind: m.Kind, Text: m.Body}})
+				}
 				continue
 			}
 			if err := a.handleInbound(r, m); err != nil {
@@ -260,7 +268,9 @@ func (a *App) handleInbound(r db.Runner, m inbound) error {
 	}
 	switch m.T {
 	case "message":
-		if m.Role != "assistant" && m.Role != "tool" && m.Role != "system" {
+		switch m.Role {
+		case "assistant", "tool", "system", "thinking", "output":
+		default:
 			return nil
 		}
 		if _, err := a.q.CreateMessage(bg, db.CreateMessageParams{ExtID: m.ID, ItemID: run.ItemID, RunID: &run.ID, Role: db.MessagesRole(m.Role), Body: m.Body, Actor: agentName(run)}); err != nil {

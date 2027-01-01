@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { ArrowUp, Square, Wrench } from "@lucide/vue";
+import { ArrowUp, Square } from "@lucide/vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { detailed, toEntries } from "../lib/activity";
 import { api } from "../lib/api";
 import { actorName, formatDate, formatUsd, profileName, ROLE_WORKING } from "../lib/labels";
 import { useMessages, useRequests, useSave } from "../lib/queries";
 import { useProjectRunner } from "../lib/projectRunner";
-import type { Flow, Item, Message, Run } from "../lib/types";
+import type { Flow, Item, Run } from "../lib/types";
 import FlowBar from "./FlowBar.vue";
 import MarkdownText from "./MarkdownText.vue";
 import RequestCard from "./RequestCard.vue";
-import ToolInput from "./ToolInput.vue";
+import ToolCall from "./ToolCall.vue";
+import WorkingNow from "./WorkingNow.vue";
 
 const props = defineProps<{ item: Item; lastRun: Run | null; flow: Flow | null }>();
 const { data: messages, error: loadError } = useMessages(() => props.item.id);
@@ -48,36 +50,25 @@ const send = useSave(
 );
 const stop = useSave(() => api("POST", `/items/${props.item.id}/stop`), "item", "items");
 const canSend = computed(
-  () =>
-    !!text.value.trim() &&
-    !!profile.value &&
-    !blocked.value &&
-    !flowBusy.value &&
-    !props.item.running &&
-    !send.isPending.value,
+  () => !!text.value.trim() && !!profile.value && !blocked.value && !flowBusy.value && !send.isPending.value,
 );
 function submit() {
   // O texto só é apagado depois que o servidor aceita.
   if (canSend.value) send.mutate(undefined, { onSuccess: () => (text.value = "") });
 }
 
-function parseTool(m: Message): { tool: string; input: Record<string, unknown> } | null {
-  try {
-    return JSON.parse(m.body);
-  } catch {
-    return null; // corpo cortado por ser longo
-  }
-}
-const entries = computed(() =>
-  (messages.value ?? []).map((m) => ({ ...m, call: m.role === "tool" ? parseTool(m) : null })),
-);
+const entries = computed(() => toEntries(messages.value ?? []));
 
 const log = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 let pinned = true;
+let lastTop = 0;
 const onScroll = () => {
   const el = log.value!;
-  pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  // Só solta se o usuário subiu: o conteúdo também cresce entre a rolagem e este evento.
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) pinned = true;
+  else if (el.scrollTop < lastTop) pinned = false;
+  lastTop = el.scrollTop;
 };
 // Só acompanha o fim da conversa se o usuário já estava lá.
 const observer = new ResizeObserver(() => {
@@ -93,8 +84,13 @@ onBeforeUnmount(() => observer.disconnect());
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <FlowBar :item="item" :flow="flow" />
+    <div v-if="entries.some((e) => e.role === 'tool')" class="border-line flex justify-end border-b px-5 py-2">
+      <label class="text-soft flex items-center gap-2 text-xs">
+        <input v-model="detailed" type="checkbox" /> Mostrar comandos e resultados completos
+      </label>
+    </div>
     <div ref="log" class="min-h-0 flex-1 overflow-y-auto" @scroll="onScroll">
-      <div ref="content" class="space-y-5 p-5">
+      <div ref="content" class="space-y-4 p-5">
         <p v-if="loadError" class="text-bad" role="alert">{{ loadError.message }}</p>
         <p v-else-if="messages && !messages.length" class="text-soft">
           Escreva o que o agente deve fazer. Ele já recebe o título e a descrição da tarefa.
@@ -103,13 +99,12 @@ onBeforeUnmount(() => observer.disconnect());
           <h3 v-if="m.role === 'system'" class="text-soft flex items-center gap-3 pt-2 text-xs font-medium">
             {{ m.body }}<span class="bg-line h-px flex-1" />
           </h3>
-          <details v-else-if="m.role === 'tool'" class="text-soft">
-            <summary class="hover:text-ink flex items-center gap-2 truncate text-xs">
-              <Wrench class="size-3.5 shrink-0" aria-hidden="true" />
-              Usou {{ m.call?.tool.replace(/^mcp__board__/, "quadro: ") ?? "uma ferramenta" }}
+          <ToolCall v-else-if="m.role === 'tool'" :entry="m" :active="item.running" :waiting-user="item.waiting" />
+          <details v-else-if="m.role === 'thinking'" :open="detailed" class="text-soft text-xs">
+            <summary class="hover:text-ink truncate italic">
+              Pensou: {{ m.body.replace(/[*#`]/g, "").split("\n")[0] }}
             </summary>
-            <ToolInput v-if="m.call" class="mt-2" :tool="m.call.tool" :input="m.call.input" />
-            <pre v-else class="code mt-2 max-h-72">{{ m.body }}</pre>
+            <MarkdownText class="mt-2 ml-4 italic" :text="m.body" />
           </details>
           <article v-else :class="m.role === 'user' && 'bg-brand-bg ml-10 rounded-2xl rounded-tr-md px-4 py-3'">
             <p class="text-soft mb-1 text-xs">{{ actorName(m.actor) }}, {{ formatDate(m.createdAt) }}</p>
@@ -129,9 +124,12 @@ onBeforeUnmount(() => observer.disconnect());
         >
           <RequestCard :request="r" />
         </section>
-        <p v-if="item.running && !item.waiting" class="text-run flex items-center gap-2" role="status">
-          <span class="pulse bg-run size-2 rounded-full" />{{ ROLE_WORKING[item.role || "chat"] }}…
-        </p>
+        <WorkingNow
+          v-if="item.running && !item.waiting && lastRun"
+          :id="item.id"
+          :label="ROLE_WORKING[item.role || 'chat']"
+          :since="lastRun.startedAt"
+        />
       </div>
     </div>
 

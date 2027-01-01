@@ -12,9 +12,17 @@ import (
 
 // change avisa o front sobre o que mudou; ele busca os dados de novo pela API.
 type change struct {
-	Topic  string `json:"topic"` // items | messages | requests | projects | runners | assistant | variables
+	Topic  string `json:"topic"` // items | messages | requests | projects | runners | assistant | variables | live
 	ItemID int64  `json:"itemId,omitempty"`
 	Alert  *alert `json:"alert,omitempty"`
+	Live   *live  `json:"live,omitempty"` // sem ItemID, é o assistente
+	onlyTo int64  // usuário que pode receber; 0 é todos
+}
+
+// live é o texto que o agente está escrevendo agora. Não é gravado.
+type live struct {
+	Kind string `json:"kind"` // text | thinking | tool | "" quando termina
+	Text string `json:"text"`
 }
 
 type alert struct {
@@ -64,6 +72,7 @@ func (a *App) stream(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-cache")
 	c.Set("X-Accel-Buffering", "no")
 	token := hashToken(c.Cookies(cookieName))
+	me := user(c).ID
 	ch := a.bus.subscribe()
 	return c.SendStreamWriter(func(w *bufio.Writer) {
 		defer a.bus.unsubscribe(ch)
@@ -78,6 +87,9 @@ func (a *App) stream(c fiber.Ctx) error {
 			case ev, ok := <-ch:
 				if !ok {
 					return
+				}
+				if ev.onlyTo != 0 && ev.onlyTo != me { // a conversa com o assistente é particular
+					continue
 				}
 				b, _ := json.Marshal(ev)
 				fmt.Fprintf(w, "data: %s\n\n", b)

@@ -53,25 +53,75 @@ func (a *App) askAssistant(c fiber.Ctx) error {
 		return bad("escreva uma mensagem")
 	}
 	ctx := c.Context()
-	n, err := a.q.CountPendingActions(ctx, user(c).ID)
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return conflict("responda às confirmações pendentes antes de continuar")
-	}
 	a.hub.dispatch.Lock()
 	defer a.hub.dispatch.Unlock()
-	turn := db.AssistantTurn{UserID: user(c).ID, RunnerID: in.RunnerID, Profile: in.Profile}
-	if err := a.launchTurn(ctx, turn, user(c).Username, in.Text); err != nil {
+	last, err := a.q.LastTurn(ctx, user(c).ID)
+	switch {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return err
+	case err == nil && last.State == db.AssistantTurnsStateRunning:
+		err = a.sayToAssistant(ctx, last, in.Text)
+	default:
+		turn := db.AssistantTurn{UserID: user(c).ID, RunnerID: in.RunnerID, Profile: in.Profile}
+		err = a.launchTurn(ctx, turn, user(c).Username, turnInput{text: in.Text})
+	}
+	if err != nil {
 		return err
 	}
 	return c.SendStatus(fiber.StatusAccepted)
 }
 
+// sayToAssistant entrega uma mensagem ao assistente que já está respondendo, sem interromper.
+func (a *App) sayToAssistant(ctx context.Context, turn db.AssistantTurn, text string) error {
+	rc := a.hub.get(turn.RunnerID)
+	if rc == nil {
+		return errRunnerOffline
+	}
+	if err := a.q.CreateTurnMessage(ctx, db.CreateTurnMessageParams{ExtID: uuid.NewString(), TurnID: turn.ID, Role: db.AssistantMessagesRoleUser, Body: text}); err != nil {
+		return err
+	}
+	a.assistantChanged()
+	if rc.send(fiber.Map{"t": "say", "runId": turn.ID, "text": text}) != nil {
+		return conflict("a mensagem ficou registrada, mas o runner desconectou antes de recebê-la")
+	}
+	return nil
+}
+
+// redeliverToAssistant trata a mensagem que chegou quando a resposta já tinha terminado.
+func (a *App) redeliverToAssistant(turn db.AssistantTurn, text string) {
+	err := func() error {
+		a.hub.dispatch.Lock()
+		defer a.hub.dispatch.Unlock()
+		last, err := a.q.LastTurn(bg, turn.UserID)
+		if err != nil {
+			return err // o usuário já começou outra conversa
+		}
+		if last.State == db.AssistantTurnsStateRunning { // o resultado de uma ação já abriu outro turno
+			rc := a.hub.get(last.RunnerID)
+			if rc == nil {
+				return errRunnerOffline
+			}
+			return rc.send(fiber.Map{"t": "say", "runId": last.ID, "text": text})
+		}
+		u, err := a.q.GetUser(bg, turn.UserID)
+		if err != nil || u.Disabled {
+			return err
+		}
+		return a.launchTurn(bg, last, u.Username, turnInput{text: text, shown: true})
+	}()
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Printf("mensagem tardia ao assistente: %v", err)
+	}
+}
+
+type turnInput struct {
+	text  string // vazio: só os resultados das ações
+	shown bool   // a mensagem já está na conversa
+}
+
 // launchTurn grava o turno e o envia ao runner. Quem chama precisa segurar hub.dispatch.
 // Os resultados de ações que o assistente ainda não conhece vão junto.
-func (a *App) launchTurn(ctx context.Context, turn db.AssistantTurn, username, text string) error {
+func (a *App) launchTurn(ctx context.Context, turn db.AssistantTurn, username string, in turnInput) error {
 	rc := a.hub.get(turn.RunnerID)
 	if rc == nil {
 		return errRunnerOffline
@@ -96,9 +146,11 @@ func (a *App) launchTurn(ctx context.Context, turn db.AssistantTurn, username, t
 		if err != nil {
 			return err
 		}
-		var parts []string
+		var parts, waiting []string
 		for _, ac := range actions {
-			if !ac.Reported {
+			if ac.State == db.AssistantActionsStateOpen || ac.State == db.AssistantActionsStateRunning {
+				waiting = append(waiting, fmt.Sprintf("- %s %s", ac.Kind, ac.Args)) // o resultado vai quando houver
+			} else if !ac.Reported {
 				parts = append(parts, fmt.Sprintf("- %s %s: %s. %s", ac.Kind, ac.Args, actionOutcome[ac.State], ac.Result))
 				if err := q.MarkActionReported(ctx, ac.ID); err != nil {
 					return err
@@ -108,17 +160,21 @@ func (a *App) launchTurn(ctx context.Context, turn db.AssistantTurn, username, t
 		if len(parts) > 0 {
 			parts = append([]string{"Resultado das ações que você propôs:"}, parts...)
 		}
-		if text != "" {
-			parts = append(parts, text)
+		if len(waiting) > 0 {
+			parts = append(parts, "Propostas ainda sem conclusão no painel (não as repita):")
+			parts = append(parts, waiting...)
+		}
+		if in.text != "" {
+			parts = append(parts, in.text)
 		}
 		prompt = strings.Join(parts, "\n")
 		if err := q.CreateTurn(ctx, db.CreateTurnParams{ID: turn.ID, UserID: turn.UserID, RunnerID: turn.RunnerID, Profile: turn.Profile, SdkSessionID: turn.SdkSessionID}); err != nil {
 			return err
 		}
-		if text == "" {
+		if in.text == "" || in.shown {
 			return nil
 		}
-		return q.CreateTurnMessage(ctx, db.CreateTurnMessageParams{ExtID: uuid.NewString(), TurnID: turn.ID, Role: db.AssistantMessagesRoleUser, Body: text})
+		return q.CreateTurnMessage(ctx, db.CreateTurnMessageParams{ExtID: uuid.NewString(), TurnID: turn.ID, Role: db.AssistantMessagesRoleUser, Body: in.text})
 	})
 	if err != nil {
 		return err
@@ -172,7 +228,7 @@ func (a *App) continueAssistant(turn db.AssistantTurn) {
 		if err != nil || u.Disabled {
 			return err
 		}
-		return a.launchTurn(bg, last, u.Username, "")
+		return a.launchTurn(bg, last, u.Username, turnInput{})
 	}()
 	var fe *fiber.Error
 	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.As(err, &fe) {
@@ -230,6 +286,8 @@ func (a *App) handleTurn(turn db.AssistantTurn, m inbound) error {
 		err := a.q.CreateTurnMessage(bg, db.CreateTurnMessageParams{ExtID: m.ID, TurnID: turn.ID, Role: db.AssistantMessagesRole(m.Role), Body: m.Body})
 		a.assistantChanged()
 		return err
+	case "unread":
+		go a.redeliverToAssistant(turn, m.Body)
 	case "session":
 		return a.q.SetTurnSession(bg, db.SetTurnSessionParams{SdkSessionID: &m.SessionID, ID: turn.ID})
 	case "result":

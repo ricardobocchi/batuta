@@ -1293,11 +1293,16 @@ func (q *Queries) ListLinkedItems(ctx context.Context, projectID int64) ([]Item,
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, ext_id, item_id, run_id, role, body, actor, created_at FROM messages WHERE item_id = ? ORDER BY id
+SELECT id, ext_id, item_id, run_id, body, actor, created_at, role FROM messages WHERE item_id = ? AND id > ? ORDER BY id
 `
 
-func (q *Queries) ListMessages(ctx context.Context, itemID int64) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, listMessages, itemID)
+type ListMessagesParams struct {
+	ItemID int64 `json:"itemId"`
+	ID     int64 `json:"id"`
+}
+
+func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, listMessages, arg.ItemID, arg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1310,10 +1315,10 @@ func (q *Queries) ListMessages(ctx context.Context, itemID int64) ([]Message, er
 			&i.ExtID,
 			&i.ItemID,
 			&i.RunID,
-			&i.Role,
 			&i.Body,
 			&i.Actor,
 			&i.CreatedAt,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

@@ -76,7 +76,7 @@ func (a *App) endRun(ctx context.Context, run db.Run, state db.RunsState, cost *
 }
 
 func (a *App) listMessages(c fiber.Ctx) error {
-	ms, err := a.q.ListMessages(c.Context(), fiber.Params[int64](c, "id"))
+	ms, err := a.q.ListMessages(c.Context(), db.ListMessagesParams{ItemID: fiber.Params[int64](c, "id"), ID: fiber.Query[int64](c, "after")})
 	if err != nil {
 		return err
 	}

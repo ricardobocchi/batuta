@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,7 +62,6 @@ func TestAssistantProposesAndServerExecutesInOrder(t *testing.T) {
 		t.Helper()
 		e.do("POST", fmt.Sprintf("/api/assistant/actions/%d", n), map[string]any{"approve": approve}, want)
 	}
-	e.do("POST", "/api/assistant/messages", map[string]any{"text": "oi", "profile": "claude-account", "runnerId": 1}, 409)
 	answer(2, true, 409) // fora de ordem
 	answer(1, true, 202)
 	e.settled(0, "done")
@@ -140,4 +140,67 @@ func TestAssistantConversationIsPrivate(t *testing.T) {
 		t.Fatalf("conversa alheia: %v", out)
 	}
 	e.do("POST", "/api/assistant/actions/1", map[string]any{"approve": true}, 404)
+}
+
+func TestUserCanAlwaysTalkToTheAssistant(t *testing.T) {
+	t.Parallel()
+	e, _, r, _ := forgeEnv(t)
+	r.connect(nil, nil)
+	say := func(text string) {
+		t.Helper()
+		e.do("POST", "/api/assistant/messages", map[string]any{"text": text, "profile": "claude-account", "runnerId": 1}, 202)
+	}
+	run := e.ask(r, "crie o projeto Nova")
+	r.panel(run, "save_project", map[string]any{"name": "Nova"}, 200)
+
+	say("e use o branch main") // enquanto ele responde
+	if m := r.expect("say"); m["runId"] != run["runId"] || m["text"] != "e use o branch main" {
+		t.Fatal(m)
+	}
+	r.emit(id(1), map[string]any{"t": "result", "runId": run["runId"], "state": "done"})
+
+	// Com uma confirmação aberta, a conversa segue e a proposta continua valendo.
+	say("opção 1")
+	next := r.expect("assistant")
+	if p := next["prompt"].(string); !strings.Contains(p, "sem conclusão") || !strings.HasSuffix(p, "opção 1") {
+		t.Fatal(p)
+	}
+	e.do("POST", "/api/assistant/actions/1", map[string]any{"approve": true}, 202)
+	e.settled(0, "done")
+	r.emit(id(2), map[string]any{"t": "result", "runId": next["runId"], "state": "done"})
+	if p := r.expect("assistant"); !strings.Contains(p["prompt"].(string), "feita") {
+		t.Fatalf("o resultado não chegou ao assistente: %v", p)
+	} else {
+		run = p
+	}
+
+	// Chegou depois do fim: abre outro turno, sem repetir a mensagem na conversa.
+	say("mais uma coisa")
+	r.expect("say")
+	r.emit(id(3), map[string]any{"t": "result", "runId": run["runId"], "state": "done"})
+	r.emit(id(4), map[string]any{"t": "unread", "runId": run["runId"], "body": "mais uma coisa"})
+	if p := r.expect("assistant"); p["prompt"] != "mais uma coisa" {
+		t.Fatal(p)
+	}
+	if n := len(e.do("GET", "/api/assistant", nil, 200)["messages"].([]any)); n != 4 {
+		t.Fatalf("%d mensagens na conversa", n)
+	}
+}
+
+func TestLiveTextOfTheAssistantIsPrivate(t *testing.T) {
+	t.Parallel()
+	e, _, r, _ := forgeEnv(t)
+	r.connect(nil, nil)
+	run := e.ask(r, "oi")
+	ch := e.app.bus.subscribe()
+	r.send(map[string]any{"t": "live", "runId": run["runId"], "kind": "text", "body": "pensando alto"})
+	for c := range ch {
+		if c.Topic != "live" {
+			continue
+		}
+		if c.onlyTo != 1 || c.ItemID != 0 || c.Live.Text != "pensando alto" {
+			t.Fatalf("%+v", c)
+		}
+		return
+	}
 }

@@ -502,6 +502,8 @@ const (
 	MessagesRoleAssistant MessagesRole = "assistant"
 	MessagesRoleTool      MessagesRole = "tool"
 	MessagesRoleSystem    MessagesRole = "system"
+	MessagesRoleThinking  MessagesRole = "thinking"
+	MessagesRoleOutput    MessagesRole = "output"
 )
 
 func (e *MessagesRole) Scan(src any) error {
@@ -937,10 +939,10 @@ type Message struct {
 	ExtID     string       `json:"extId"`
 	ItemID    int64        `json:"itemId"`
 	RunID     *string      `json:"runId"`
-	Role      MessagesRole `json:"role"`
 	Body      string       `json:"body"`
 	Actor     string       `json:"actor"`
 	CreatedAt time.Time    `json:"createdAt"`
+	Role      MessagesRole `json:"role"`
 }
 
 type Project struct {

@@ -55,12 +55,15 @@ export type FromServer =
   | { t: "answer"; requestId: string; response: Answer };
 
 export type ToServer =
-  | { t: "message"; runId: string; role: "assistant" | "tool" | "system"; body: string }
+  | { t: "message"; runId: string; role: "assistant" | "tool" | "system" | "thinking" | "output"; body: string }
   | { t: "request"; runId: string; kind: "question" | "permission"; payload: unknown }
   | { t: "session"; runId: string; sessionId: string }
   /** A execução terminou antes de ler a mensagem. */
   | { t: "unread"; runId: string; body: string }
   | { t: "result"; runId: string; state: "done" | "failed" | "stopped"; error?: string; costUsd?: number };
+
+/** tool: preparando uma ação; o texto é o nome dela. */
+export type LiveKind = "text" | "thinking" | "tool" | "";
 
 export type Variable = { name: string; value: string; secret: boolean; description: string };
 
@@ -74,6 +77,8 @@ export type Conversation = {
   sandbox?: Sandbox;
   /** Variáveis de ambiente além das credenciais da IA. */
   env?: Record<string, string>;
+  /** Presente: o painel acompanha os detalhes. Recebe o texto que está sendo escrito; vazio quando termina. */
+  live?(kind: LiveKind, text: string): void;
   emit(msg: ToServer): void;
 };
 

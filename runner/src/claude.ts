@@ -12,12 +12,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
-import { credentialError, credentials, profileEnv } from "./env.ts";
+import { credentialError, credentials, LITELLM, profileEnv } from "./env.ts";
 import type { Adapter, Conversation, RunContext, RunResult } from "./protocol.ts";
+import { Activity, clip } from "./activity.ts";
 import { blockedTools, instructions, isPreapproved, mustReport } from "./roles.ts";
-
-const LIMIT = 4000;
-const clip = (s: string) => (s.length > LIMIT ? s.slice(0, LIMIT) + "\n… (cortado)" : s);
 
 /** Ferramentas que alteram arquivos: depois delas, o quadro precisa refletir o trabalho. */
 const WRITES = new Set(["Edit", "Write", "NotebookEdit"]);
@@ -132,6 +130,7 @@ export async function converse(
     if (stderr.length > 20) stderr.shift();
   };
 
+  const activity = new Activity(ctx, shows);
   const stream = query({
     prompt: (async function* () {
       yield userMessage(cmd.prompt);
@@ -148,6 +147,15 @@ export async function converse(
         ? { ...ctx.env, ...credentials(cmd.profile, process.env, true) }
         : { ...profileEnv(cmd.profile, process.env, ctx.env) },
       abortController,
+      ...(ctx.live
+        ? {
+            includePartialMessages: true,
+            // Outras IAs podem não aceitar esta opção.
+            ...(cmd.profile.startsWith(LITELLM)
+              ? {}
+              : { thinking: { type: "adaptive" as const, display: "summarized" as const } }),
+          }
+        : {}),
       ...(resumable(cmd.resume, sandbox?.home) ? { resume: cmd.resume } : {}),
       ...(sandbox
         ? {
@@ -172,20 +180,12 @@ export async function converse(
         }
         if (m.session_id !== sessionId)
           ctx.emit({ t: "session", runId: cmd.runId, sessionId: (sessionId = m.session_id) });
-      } else if (m.type === "assistant" && !m.parent_tool_use_id) {
-        for (const b of m.message.content) {
-          if (b.type === "text" && b.text.trim())
-            ctx.emit({ t: "message", runId: cmd.runId, role: "assistant", body: b.text });
-          if (b.type === "tool_use") {
-            if (!shows(b.name)) continue;
-            ctx.emit({
-              t: "message",
-              runId: cmd.runId,
-              role: "tool",
-              body: clip(JSON.stringify({ tool: b.name, input: b.input }, null, 2)),
-            });
-          }
-        }
+      } else if (m.type === "assistant") {
+        activity.assistant(m);
+      } else if (m.type === "user") {
+        activity.results(m);
+      } else if (m.type === "stream_event") {
+        activity.partial(m);
       } else if (m.type === "result") {
         const failed = m.subtype !== "success" || m.is_error;
         if (m.user_message_uuids) for (const id of m.user_message_uuids) unread.delete(id);
@@ -277,6 +277,7 @@ export const claude: Adapter = (ctx) => {
     },
   };
   return converse(ctx, options, (name) => {
+    if (name === "ToolSearch") return false; // detalhe interno do Claude Code
     if (name === "AskUserQuestion") return false; // aparece como pendência e como resposta
     if (name === "mcp__board__submit_result") {
       reported = true; // o servidor põe o relatório na conversa

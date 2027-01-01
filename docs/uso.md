@@ -35,7 +35,8 @@ O **Assistente** faz por você o que os formulários fazem. Alguns pedidos:
 - "O que está esperando por mim?"
 - "Inicie o fluxo na tarefa do login, sem a etapa de planejamento."
 
-Você pode conversar antes de decidir. O assistente guarda o contexto até você clicar em **Nova conversa**.
+Você pode escrever a qualquer momento, mesmo enquanto ele responde ou com uma confirmação aberta.
+Converse antes de decidir: o assistente guarda o contexto até você clicar em **Nova conversa**.
 
 | O que ele faz | Precisa da sua confirmação |
 |---|---|
@@ -111,6 +112,14 @@ Durante o trabalho, ele pode:
 **Falar com o agente enquanto ele trabalha:** escreva na conversa da tarefa, a qualquer momento. Ele lê a mensagem assim
 que termina a ação atual, sem parar o trabalho. Serve para corrigir o rumo ("use a biblioteca que já existe"), responder
 a algo que você viu ou perguntar como está indo. Se ele estiver esperando uma resposta sua, lê depois que você responder.
+
+**Acompanhar como no terminal:** a conversa mostra ao vivo o que o agente escreve e pensa, cada ferramenta usada, se ela
+ainda está rodando, quanto demorou e o começo do resultado. Clique em uma linha para ver o comando, a edição e a saída.
+A linha verde no fim diz o que ele faz agora, como "Pensando" ou "Escrevendo um arquivo". O serviço da IA às vezes entrega
+a resposta de uma vez, e então ela aparece inteira. **Mostrar comandos e resultados completos** abre tudo de uma vez. O trabalho de subagentes aparece recuado.
+
+Os resultados ficam gravados no painel, e saídas muito longas são cortadas no meio. O conteúdo de arquivos lidos não é
+gravado, mas o que um comando imprimir é. Só os segredos cadastrados em **Variáveis** são escondidos.
 
 Para achar os agentes, use **Trabalhando agora**, na barra lateral: um clique abre a conversa.
 

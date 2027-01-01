@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/vue-query";
 import { onScopeDispose, toValue, type MaybeRefOrGetter } from "vue";
+import { type Live, live } from "./activity";
 import { api } from "./api";
+import { openStream } from "./stream";
 import type { AgentRequest, Forge, Item, ItemDetail, Message, Project, Runner, User } from "./types";
+
+/** Confere com o servidor mesmo que um aviso se perca. */
+const CHECK = 10_000;
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<User>("GET", "/me"), staleTime: Infinity });
 export const useProjects = () =>
@@ -14,18 +19,34 @@ export const useConfig = () =>
   });
 export const useRunners = () => useQuery({ queryKey: ["runners"], queryFn: () => api<Runner[]>("GET", "/runners") });
 export const useRequests = () =>
-  useQuery({ queryKey: ["requests"], queryFn: () => api<AgentRequest[]>("GET", "/requests") });
+  useQuery({
+    queryKey: ["requests"],
+    queryFn: () => api<AgentRequest[]>("GET", "/requests"),
+    refetchInterval: CHECK,
+  });
 
 export const useItems = (search: MaybeRefOrGetter<string>) =>
   useQuery({
     queryKey: ["items", search],
     queryFn: () => api<Item[]>("GET", `/items?${toValue(search)}`),
     placeholderData: (previous) => previous,
+    refetchInterval: (q) => (q.state.data?.some((i) => i.running) ? CHECK : false),
   });
 export const useItem = (id: MaybeRefOrGetter<number>) =>
   useQuery({ queryKey: ["item", id], queryFn: () => api<ItemDetail>("GET", `/items/${toValue(id)}`) });
-export const useMessages = (id: MaybeRefOrGetter<number>) =>
-  useQuery({ queryKey: ["messages", id], queryFn: () => api<Message[]>("GET", `/items/${toValue(id)}/messages`) });
+/** Mensagens só são acrescentadas: busca as novas, com uma folga para as gravadas fora de ordem. */
+export function useMessages(id: MaybeRefOrGetter<number>) {
+  const qc = useQueryClient();
+  const OVERLAP = 20;
+  return useQuery({
+    queryKey: ["messages", id],
+    queryFn: async ({ queryKey }) => {
+      const known = (qc.getQueryData<Message[]>(queryKey) ?? []).slice(0, -OVERLAP);
+      const after = known.at(-1)?.id ?? 0;
+      return [...known, ...(await api<Message[]>("GET", `/items/${toValue(id)}/messages?after=${after}`))];
+    },
+  });
+}
 
 /** Mutação que recarrega os dados afetados ao terminar. */
 export function useSave<V, R = void>(fn: (v: V) => Promise<R>, ...keys: string[]) {
@@ -37,8 +58,9 @@ export function useSave<V, R = void>(fn: (v: V) => Promise<R>, ...keys: string[]
 }
 
 interface Change {
-  topic: "items" | "messages" | "requests" | "projects" | "runners" | "assistant" | "variables";
+  topic: "items" | "messages" | "requests" | "projects" | "runners" | "assistant" | "variables" | "live";
   itemId?: number;
+  live?: Live;
   alert?: { kind: AgentRequest["kind"]; title: string };
 }
 
@@ -54,11 +76,12 @@ const ALERT = {
 /** Mantém os dados em dia pelo SSE do servidor e avisa quando um agente precisa do usuário. */
 export function useLiveUpdates(open: (itemId: number) => void) {
   const qc: QueryClient = useQueryClient();
-  const source = new EventSource("/api/stream");
-  // Cobre o que mudou enquanto a conexão esteve fora.
-  source.addEventListener("ready", () => void qc.invalidateQueries());
-  source.onmessage = (ev) => {
-    const c = JSON.parse(ev.data) as Change;
+  const onMessage = (data: string) => {
+    const c = JSON.parse(data) as Change;
+    if (c.topic === "live") {
+      live.set(c.itemId ?? 0, c.live!);
+      return;
+    }
     if (c.topic === "messages") void qc.invalidateQueries({ queryKey: ["messages", c.itemId] });
     else void qc.invalidateQueries({ queryKey: [c.topic] });
     if (c.topic === "items") void qc.invalidateQueries({ queryKey: ["item", c.itemId] });
@@ -71,5 +94,6 @@ export function useLiveUpdates(open: (itemId: number) => void) {
       };
     }
   };
-  onScopeDispose(() => source.close());
+  // Ao (re)conectar, cobre o que mudou enquanto a conexão esteve fora.
+  onScopeDispose(openStream(() => void qc.invalidateQueries(), onMessage));
 }

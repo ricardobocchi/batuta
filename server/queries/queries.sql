@@ -94,7 +94,7 @@ UPDATE runs SET state = ?, cost_usd = ?, error = ?, ended_at = NOW(3) WHERE id =
 -- name: CreateMessage :execrows
 INSERT IGNORE INTO messages (ext_id, item_id, run_id, role, body, actor) VALUES (?, ?, ?, ?, ?, ?);
 -- name: ListMessages :many
-SELECT * FROM messages WHERE item_id = ? ORDER BY id;
+SELECT * FROM messages WHERE item_id = ? AND id > ? ORDER BY id;
 
 -- name: CreateRequest :execrows
 INSERT IGNORE INTO requests (id, item_id, run_id, kind, payload) VALUES (?, ?, ?, ?, ?);

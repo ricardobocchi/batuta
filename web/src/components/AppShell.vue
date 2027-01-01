@@ -41,7 +41,13 @@ const waiting = computed(() => questions.value.length + proposals.value.length);
 const waitingIn = (project: number) => questions.value.filter((r) => r.projectId === project).length;
 
 const { data: items } = useItems("");
-const working = computed(() => items.value?.filter((i) => i.running) ?? []);
+/** Quem espera o usuário vem primeiro. A lista de pendências também conta: as duas chegam em momentos diferentes. */
+const working = computed(() =>
+  (items.value ?? [])
+    .filter((i) => i.running)
+    .map((i) => ({ ...i, waiting: i.waiting || questions.value.some((r) => r.itemId === i.id) }))
+    .sort((a, b) => Number(b.waiting) - Number(a.waiting)),
+);
 
 const panelId = computed(() => Number(route.query.item) || 0);
 const isCurrentProject = (id: number) => route.path === "/" && Number(route.query.project) === id;

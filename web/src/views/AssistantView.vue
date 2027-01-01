@@ -3,6 +3,8 @@ import { ArrowUp, Plus, Square, Wrench } from "@lucide/vue";
 import { computed, nextTick, ref, watch } from "vue";
 import ActionCard from "../components/ActionCard.vue";
 import MarkdownText from "../components/MarkdownText.vue";
+import WorkingNow from "../components/WorkingNow.vue";
+import { type Call, live } from "../lib/activity";
 import { api } from "../lib/api";
 import { useAssistant, useProposals } from "../lib/assistant";
 import { profileName } from "../lib/labels";
@@ -34,10 +36,10 @@ const option = computed(() => {
 });
 
 const running = computed(() => data.value?.turn?.state === "running");
-const pending = computed(() => data.value?.actions.some((a) => a.state === "open" || a.state === "running"));
+const pending = computed(() => data.value?.actions.some((a) => a.state === "open"));
 const blocked = computed(() => {
   if (runners.value && !options.value.length) return "Conecte um runner em Ajustes para usar o assistente.";
-  return pending.value ? "Responda às confirmações para continuar." : "";
+  return "";
 });
 
 /** Mensagens e propostas em uma só linha do tempo. */
@@ -47,11 +49,23 @@ const timeline = computed(() =>
     ...(data.value?.actions ?? []).map((a) => ({ key: `a${a.id}`, at: a.createdAt, message: null, action: a })),
   ].sort((a, b) => a.at.localeCompare(b.at)),
 );
-const toolName = (body: string) => {
+const TOOL: Record<string, string> = {
+  get_overview: "Consultou projetos, runners e serviços de git",
+  list_tasks: "Consultou as tarefas",
+  get_task: "Leu uma tarefa",
+  list_pending: "Consultou as pendências",
+  list_repositories: "Consultou os repositórios",
+  create_task: "Criou a tarefa",
+  update_task: "Alterou a tarefa",
+};
+const describeTool = (body: string) => {
   try {
-    return (JSON.parse(body) as { tool: string }).tool.replace("mcp__panel__", "");
+    const { tool, input } = JSON.parse(body) as Call;
+    const name = tool.replace("mcp__panel__", "");
+    const detail = input.title ?? input.query ?? (input.taskId ? `#${input.taskId as number}` : "");
+    return `${TOOL[name] ?? `Usou ${name}`}${detail ? `: ${detail as string}` : ""}`;
   } catch {
-    return "uma ferramenta";
+    return "Usou uma ferramenta";
   }
 };
 
@@ -67,9 +81,7 @@ const send = useSave(
 );
 const stop = useSave(() => api("POST", "/assistant/stop"), "assistant");
 const reset = useSave(() => api("POST", "/assistant/reset"), "assistant");
-const canSend = computed(
-  () => !!text.value.trim() && !!option.value && !blocked.value && !running.value && !send.isPending.value,
-);
+const canSend = computed(() => !!text.value.trim() && !!option.value && !blocked.value && !send.isPending.value);
 function submit() {
   if (canSend.value) send.mutate(undefined, { onSuccess: () => (text.value = "") });
 }
@@ -83,7 +95,7 @@ const EXAMPLES = [
 
 const log = ref<HTMLElement>();
 watch(
-  () => [timeline.value.length, running.value],
+  () => [timeline.value.length, running.value, live.get(0)?.text],
   async () => {
     await nextTick();
     log.value?.scrollTo({ top: log.value.scrollHeight });
@@ -120,7 +132,7 @@ watch(
       <template v-for="t in timeline" :key="t.key">
         <ActionCard v-if="t.action" :action="t.action" :blocked="proposals[0]?.id !== t.action.id" />
         <p v-else-if="t.message.role === 'tool'" class="text-soft flex items-center gap-2 text-xs">
-          <Wrench class="size-3.5 shrink-0" aria-hidden="true" />Usou {{ toolName(t.message.body) }}
+          <Wrench class="size-3.5 shrink-0" aria-hidden="true" />{{ describeTool(t.message.body) }}
         </p>
         <p
           v-else-if="t.message.role === 'user'"
@@ -130,9 +142,7 @@ watch(
         </p>
         <MarkdownText v-else :text="t.message.body" />
       </template>
-      <p v-if="running" class="text-run flex items-center gap-2" role="status">
-        <span class="pulse bg-run size-2 rounded-full" />Trabalhando…
-      </p>
+      <WorkingNow v-if="running" :id="0" label="Trabalhando" :since="data!.turn!.createdAt" />
       <p v-else-if="data?.turn?.error" class="text-bad break-words whitespace-pre-wrap" role="alert">
         O assistente falhou: {{ data.turn.error }}
       </p>
@@ -140,6 +150,7 @@ watch(
 
     <form class="space-y-2 p-4 pt-2 sm:px-8 sm:pb-8" @submit.prevent="submit">
       <p v-if="blocked" class="text-wait">{{ blocked }}</p>
+      <p v-else-if="pending" class="text-soft">Há uma confirmação esperando acima. Você pode escrever mesmo assim.</p>
       <p v-if="failure" class="text-bad" role="alert">{{ failure.message }}</p>
       <div class="bg-sunken border-line focus-within:border-brand rounded-2xl border p-2 transition-colors">
         <textarea
@@ -147,7 +158,11 @@ watch(
           class="placeholder:text-soft w-full resize-none bg-transparent px-2 py-1 outline-none"
           rows="3"
           aria-label="Mensagem para o assistente"
-          placeholder="O que você precisa? (Ctrl+Enter envia)"
+          :placeholder="
+            running
+              ? 'Escreva quando quiser. Ele lê sem parar o que está fazendo'
+              : 'O que você precisa? (Ctrl+Enter envia)'
+          "
           @keydown.ctrl.enter.prevent="submit"
           @keydown.meta.enter.prevent="submit"
         />
@@ -165,9 +180,7 @@ watch(
           <button v-if="running" type="button" class="btn text-bad" @click="stop.mutate(undefined)">
             <Square class="size-3.5 fill-current" aria-hidden="true" />Interromper
           </button>
-          <button v-else class="btn btn-main" :disabled="!canSend">
-            <ArrowUp class="size-4" aria-hidden="true" />Enviar
-          </button>
+          <button class="btn btn-main" :disabled="!canSend"><ArrowUp class="size-4" aria-hidden="true" />Enviar</button>
         </div>
       </div>
     </form>

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setMaxListeners } from "node:events";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, normalize, sep } from "node:path";
 import WebSocket from "ws";
@@ -63,6 +64,9 @@ export function newDir(dir: string, roots: string[]): string {
   allowedDir(parent, roots);
   return dir;
 }
+
+/** Quanto do texto em andamento o painel mostra. */
+const LIVE = 1200;
 
 type Pending = { runId: string; resolve(a: Answer): void };
 
@@ -132,6 +136,11 @@ export class Runner {
     this.outbox.set(id, msg);
     if (this.ready) this.ws!.send(JSON.stringify({ ...msg, id }));
     return id;
+  }
+
+  /** Fora da outbox: perder uma atualização não faz falta. */
+  private live(runId: string, kind: string, text: string) {
+    if (this.ready) this.ws!.send(JSON.stringify({ t: "live", runId, kind, body: text.slice(-LIVE) }));
   }
 
   private handle(m: FromServer) {
@@ -256,6 +265,7 @@ export class Runner {
       signal,
       inbox,
       emit: (m) => void this.emit(hide(m)),
+      live: (kind, text) => this.live(runId, kind, hide(text)),
       ask: (kind, payload) =>
         new Promise((resolve, reject) => {
           const id = this.emit({ t: "request", runId, kind, payload: hide(payload) });
@@ -277,6 +287,7 @@ export class Runner {
         signal,
         inbox,
         emit: (m) => void this.emit(m),
+        live: (kind, text) => this.live(runId, kind, text),
         panel: (name, args) => this.call(`assistant/${name}`, { runId, args }, 60_000),
       });
     });
@@ -285,6 +296,7 @@ export class Runner {
   /** Acompanha uma execução do começo ao fim e sempre informa como ela terminou. */
   private async track(runId: string, work: (signal: AbortSignal, inbox: Inbox) => Promise<RunResult>) {
     const ctl = new AbortController();
+    setMaxListeners(0, ctl.signal); // um por pedido ao usuário, e uma execução pode ter muitos
     const inbox = new Inbox();
     this.runs.set(runId, { ctl, inbox });
     try {

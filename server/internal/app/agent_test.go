@@ -162,3 +162,27 @@ func TestMessageReachesAWorkingAgent(t *testing.T) {
 		t.Fatalf("a mensagem se perdeu: %v", next)
 	}
 }
+
+func TestActivityIsStoredAndLiveTextIsNot(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	r, _, item := e.seed()
+	r.connect(nil, nil)
+	path := fmt.Sprintf("/api/items/%d/messages", item)
+	e.do("POST", path, chat("oi"), 202)
+	run := r.expect("run")["runId"]
+	ch := e.app.bus.subscribe()
+	r.send(map[string]any{"t": "live", "runId": run, "kind": "text", "body": "escrevendo"}) // sem ack
+	r.emit(id(1), map[string]any{"t": "message", "runId": run, "role": "thinking", "body": "penso"})
+	r.emit(id(2), map[string]any{"t": "message", "runId": run, "role": "output", "body": "{}"})
+	if c := <-ch; c.Topic != "live" || c.ItemID != item || c.Live.Text != "escrevendo" {
+		t.Fatal(c)
+	}
+	ms := e.list(path)
+	if len(ms) != 3 {
+		t.Fatalf("%d mensagens", len(ms))
+	}
+	if rest := e.list(fmt.Sprintf("%s?after=%v", path, ms[1]["id"])); len(rest) != 1 || rest[0]["role"] != "output" {
+		t.Fatal(rest)
+	}
+}

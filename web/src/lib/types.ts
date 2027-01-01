@@ -99,6 +99,7 @@ export interface Run {
   profile: string;
   state: "running" | "done" | "failed" | "stopped";
   costUsd: number | null;
+  startedAt: string;
 }
 export type Stage = "plan" | "develop" | "test" | "review";
 export type Role = Stage | "chat";
@@ -121,7 +122,7 @@ export interface ItemDetail {
 }
 export interface Message {
   id: number;
-  role: "user" | "assistant" | "tool" | "system";
+  role: "user" | "assistant" | "tool" | "system" | "thinking" | "output";
   body: string;
   actor: string;
   createdAt: string;
@@ -169,7 +170,7 @@ export interface AssistantAction {
   createdAt: string;
 }
 export interface AssistantState {
-  turn: { state: Run["state"]; error: string | null; runnerId: number; profile: string } | null;
+  turn: { state: Run["state"]; error: string | null; runnerId: number; profile: string; createdAt: string } | null;
   messages: { id: number; role: "user" | "assistant" | "tool"; body: string; createdAt: string }[];
   actions: AssistantAction[];
 }
